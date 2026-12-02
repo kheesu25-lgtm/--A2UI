@@ -2,10 +2,10 @@
  * 밝은 무광 외장 + 오목한 어두운 CRT 화면 + 물리 키캡. 색으로만 구분하지 않고 글자·수치·아이콘을 함께 쓴다. */
 :root{
   --shell:#F2F3F0; --shell-edge:#C9CCC6; --ink:#1D2321; --outer:#DCDFDA;
-  --crt:#0B120E; --panel:#101A15; --line:#39604B; --grid:#60A880; --track:#1F3A2C;
-  --text:#E0EADB; --mute:#A8BAA3; --neon:#A3FF71;
+  --crt:#0B120E; --panel:#101A15; --line:#3F6B52; --grid:#6FB68F; --track:#1F3A2C;
+  --text:#F0F7EC; --mute:#C3D1BE; --neon:#B6FF8A;
   --ok:#83F7AF; --warn:#F4CE79; --bad:#FFAA99;
-  --sel-bg:#263C25; --sel-line:#A0D982; --sel-text:#C9F1B7;
+  --sel-bg:#1B6B34; --sel-line:#C6FF9E; --sel-text:#FFFFFF;
   --key:#FAFAFA; --key-down:#D6D7D9; --key-dark:#343C3A; --key-red:#913E33; --key-edge:#C4C7C2; --key-shadow:#B5B8B3;
   --f-ui:"IBM Plex Sans KR","Pretendard","Malgun Gothic",system-ui,sans-serif;
   --f-mono:"VT323","IBM Plex Mono",ui-monospace,monospace;
@@ -87,12 +87,13 @@ hr.a-div{border:0;border-top:1px solid var(--line);width:100%}
 .btn .a-text{color:inherit}
 .btn:disabled{cursor:not-allowed;opacity:.5}
 .btn:focus-visible,.chip-btn:focus-visible,.menu-chip:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
-.chip-btn{background:transparent;color:var(--text);border:1px solid var(--grid);border-radius:2px;padding:8px 14px;font:400 14px var(--f-ui);cursor:pointer}
-.chip-btn[aria-pressed=true]{background:var(--sel-bg);border:1.5px solid var(--sel-line);color:var(--sel-text);padding:7.5px 13.5px}
+.chip-btn{background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:2px;padding:8px 14px;font:400 14px var(--f-ui);cursor:pointer}
+.chip-btn[aria-pressed=true]{background:var(--sel-bg);border:2px solid var(--sel-line);color:var(--sel-text);padding:7px 13px;font-weight:700;box-shadow:0 0 0 1px rgba(198,255,158,.25)}
+.chip-btn[aria-pressed=true]::before{content:"✓ "}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.menu-chip{--c:#A3F583;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border:1.25px solid var(--c);color:var(--c);background:transparent;border-radius:2px;font:600 14px var(--f-ui);cursor:pointer}
+.menu-chip{--c:#B6FF8A;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border:1.25px solid var(--c);color:var(--c);background:transparent;border-radius:2px;font:600 14px var(--f-ui);cursor:pointer}
 .menu-chip::before{content:"";width:5px;height:5px;background:var(--c);flex:none}
-.menu-chip.laptop{--c:#A3F583}.menu-chip.pc{--c:#E7C477}.menu-chip.guide{--c:#E7A291}.menu-chip.mypc{--c:#8ADBC6}
+.menu-chip.laptop{--c:#B6FF8A}.menu-chip.pc{--c:#F5D68A}.menu-chip.guide{--c:#F5B3A3}.menu-chip.mypc{--c:#9BEBD3}
 .picker .lab{margin-bottom:8px;font-weight:700;color:var(--neon)}
 .picker .lab:empty{display:none}
 .item{display:flex;flex-direction:column;gap:6px}
@@ -254,7 +255,8 @@ details.sec summary{cursor:pointer;font-weight:600;color:var(--mute)}details.sec
 
 /* 용도 선택 격자 (PC 맞추기 1단계) */
 .use-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.use-btn{background:transparent;color:var(--neon);border:1.25px solid var(--neon);border-radius:2px;padding:12px 8px;font:600 15px var(--f-ui);cursor:pointer;text-align:center}
-.use-btn[aria-pressed=true]{background:var(--sel-bg);border-color:var(--sel-line);color:var(--sel-text)}
-.use-btn:hover{background:rgba(163,255,113,.08)}
+.use-btn{background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:2px;padding:12px 8px;font:600 15px var(--f-ui);cursor:pointer;text-align:center}
+.use-btn[aria-pressed=true]{background:var(--sel-bg);border:2px solid var(--sel-line);color:var(--sel-text);font-weight:700;padding:11px 7px}
+.use-btn[aria-pressed=true]::before{content:"✓ "}
+.use-btn:hover{border-color:var(--grid);color:var(--text)}
 .use-btn:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
