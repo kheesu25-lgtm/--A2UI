@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/emb_*.npy
+.claude/
+data/price_history.json
+data/games_cache.json
