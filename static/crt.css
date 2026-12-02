@@ -260,3 +260,7 @@ details.sec summary{cursor:pointer;font-weight:600;color:var(--mute)}details.sec
 .use-btn[aria-pressed=true]::before{content:"✓ "}
 .use-btn:hover{border-color:var(--grid);color:var(--text)}
 .use-btn:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
+
+/* 새 채팅 키와 전송 버튼은 같은 크기 */
+.go{width:68px;height:46px;padding:0;display:flex;align-items:center;justify-content:center}
+#newChat{width:68px;padding:7px 0;font-size:12px;text-align:center}   /* 가로는 전송 버튼과 같게, 세로는 음성 답변 키와 같게 */
