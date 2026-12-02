@@ -52,7 +52,7 @@ USE_BY_ID = {u["id"]: u for u in USES}
 GENERIC_IDS = {u["generic"] for u in USES}
 
 
-def read_answers(use_id, ctx):
+def read_answers(use_id, ctx, prefix=""):
     """질문 카드의 답 -> (DB의 게임·AI id 목록, 찾아와야 할 이름 목록, 목표 {res,fps,heavy})"""
     u = USE_BY_ID[use_id]
     ids, names, target = [], [], {}
@@ -61,7 +61,7 @@ def read_answers(use_id, ctx):
         v = ctx.get(k)
         return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
     for i, q in enumerate(u["questions"]):
-        val, extra = lst(f"q{i}"), lst(f"x{i}")
+        val, extra = lst(f"{prefix}q{i}"), lst(f"{prefix}x{i}")
         t = q["type"]
         if t == "titles":
             ids += val
@@ -75,3 +75,19 @@ def read_answers(use_id, ctx):
         elif t == "heavy" and any(v in ("big", "many") for v in val):
             target["heavy"] = True
     return ids, [n.strip()[:30] for n in names if n.strip()], target
+
+
+_RES_ORDER = {"FHD": 0, "QHD": 1, "4K": 2}
+
+
+def merge_targets(targets):
+    """여러 용도의 목표를 하나로: 해상도·FPS는 가장 높은 값, 무거운 작업은 하나라도 있으면"""
+    out = {}
+    for t in targets:
+        if t.get("res") and _RES_ORDER.get(t["res"], -1) > _RES_ORDER.get(out.get("res"), -1):
+            out["res"] = t["res"]
+        if t.get("fps"):
+            out["fps"] = max(out.get("fps", 0), t["fps"])
+        if t.get("heavy"):
+            out["heavy"] = True
+    return out

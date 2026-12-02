@@ -264,3 +264,26 @@ details.sec summary{cursor:pointer;font-weight:600;color:var(--mute)}details.sec
 /* 새 채팅 키와 전송 버튼은 같은 크기 */
 .go{width:68px;height:46px;padding:0;display:flex;align-items:center;justify-content:center}
 #newChat{width:68px;padding:7px 0;font-size:12px;text-align:center}   /* 가로는 전송 버튼과 같게, 세로는 음성 답변 키와 같게 */
+
+/* 제품 사진 */
+.prod-photo{display:flex;flex-direction:column;align-items:center;gap:4px;background:#F2F3F0;border-radius:4px;padding:8px}
+.prod-photo img{max-width:100%;max-height:150px;object-fit:contain;display:block}
+.prod-photo .case-art-cap{color:#5a615e}
+
+details.sec[hidden]{display:none}
+
+/* 부품 가이드: 터미널 느낌의 간략 카드 */
+.guide.term{font-family:var(--f-ui)}
+.term-bar{font:400 17px var(--f-mono);color:var(--neon);letter-spacing:.04em;margin-bottom:6px}
+.term-bar::after{content:"_";animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.term-art{display:flex;justify-content:center;border:1px solid var(--line);border-radius:2px;background:var(--crt);padding:8px;margin:4px 0 10px;background-image:repeating-linear-gradient(0deg,rgba(163,255,113,.05) 0 1px,transparent 1px 4px)}
+.part-art{width:100%;max-width:240px;height:auto;fill:none;stroke:var(--neon);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.part-art .t{fill:var(--neon);stroke:none;font:400 11px var(--f-mono)}
+.part-art .dim{stroke:var(--grid);stroke-dasharray:3 3}
+.term-title{margin:2px 0 6px;font-size:17px;color:var(--text)}
+.term-rows{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.term-row{display:grid;grid-template-columns:104px 1fr;gap:8px;font-size:13.5px;line-height:1.5}
+.term-row .k{font:400 16px var(--f-mono);color:var(--neon);letter-spacing:.02em}
+.term-row .k::before{content:"[";color:var(--grid)}.term-row .k::after{content:"]";color:var(--grid)}
+.term-more{margin-top:8px}

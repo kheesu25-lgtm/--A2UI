@@ -45,7 +45,7 @@ def find_by_model(message, limit=3):
     """말 속의 모델명(숫자가 든 영문·숫자 토큰: 9800X3D, 5060, B850M 등)이 제품명에 들어 있는 제품. 많이 겹치는 순."""
     q = _tokens(message)
     if not q:
-        return []
+        return _find_by_words(message, limit)
     scored = []
     for d, toks in zip(DANAWA, _ITEM_TOKENS):
         hit = len(q & toks)
@@ -90,3 +90,18 @@ def key_rows(d, n=8):
 def context_text(items):
     """AI 답변의 근거로 줄 요약(제품명 + 핵심 사양)"""
     return "\n".join(f"- [{d['category']}] {d['title']} (다나와 인기 {d['rank']}위): " + ", ".join(f"{r['label']} {r['value']}" for r in key_rows(d, 10)) for d in items)
+
+
+def _find_by_words(message, limit):
+    """숫자 모델명이 없는 제품(예: 'DAVEN D7')은 제품명 영문 단어가 2개 이상 겹칠 때만 찾는다."""
+    words = {w for w in re.findall(r"[a-z0-9]{2,}", message.lower()) if w not in COMMON and w not in ("pc", "vs", "cpu", "gpu", "ram", "ssd", "hdd")}
+    if len(words) < 2:
+        return []
+    scored = []
+    for d in DANAWA:
+        tw = set(re.findall(r"[a-z0-9]{2,}", d["title"].lower()))
+        hit = len(words & tw)
+        if hit >= 2:
+            scored.append((hit, -d["rank"], d))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [d for _, _, d in scored[:limit]]

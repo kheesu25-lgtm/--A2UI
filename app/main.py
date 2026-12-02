@@ -19,7 +19,7 @@ from . import prices  # noqa: E402
 from . import screens as S  # noqa: E402
 from . import wizard  # noqa: E402
 from .compat import CATS, CAT_LABEL, check_build, missing, parts_of, total  # noqa: E402
-from .uses import USE_BY_ID, USES, read_answers
+from .uses import USE_BY_ID, USES, merge_targets, read_answers
 from . import specs
 from .rag import (DANAWA, danawa_text, GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
                  guide_text, laptop_text, part_text)
@@ -82,7 +82,7 @@ NO_BUILD_NOTE = ("\n- 지금은 PC 조립을 지원하지 않습니다. mode는 
 
 def new_state():
     mode = None if S.build_enabled() else "laptop"
-    return {"profile": {"mode": mode, "usage": [], "budget_man": None, "prefs": None, "titles": [], "my_pc": None, "settings": None, "use": None, "target": None},
+    return {"profile": {"mode": mode, "usage": [], "budget_man": None, "prefs": None, "titles": [], "my_pc": None, "settings": None, "use": None, "uses": None, "target": None},
             "build": {}, "cart": [], "last_quote": None, "wizard": None}
 
 
@@ -294,7 +294,23 @@ def fallback_reply(message, state, query, budget):
                 S.ask_conditions(p, "AI 사용 한도가 소진돼 간단 모드예요. 조건을 고르면 추천해 드려요."), state)
 
 
+COMPARE_RE = re.compile(r"(내|지금|현재|쓰던|쓰는)\s*(pc|피씨|컴퓨터|컴|본체|데스크탑)?.*(맞춘|추천한|견적|새|조립).*(비교|차이|견줘|뭐가\s*달라)|(맞춘|추천한|견적).*(내|지금|현재).*(비교|차이)|(비교|차이).*(내|지금|현재)\s*(pc|피씨|컴퓨터|본체)", re.I)
+
+
+def compare_pcs(state):
+    """'내 PC랑 맞춘 PC 비교해줘'처럼 말했을 때만 나오는 비교 화면"""
+    p = state["profile"]
+    if not state.get("build"):
+        return pack("비교할 맞춘 PC가 아직 없어요. 먼저 PC를 맞춰 볼까요?",
+                    S.text_only("비교할 맞춘 PC가 아직 없어요. ‘내 용도에 맞는 PC’로 먼저 견적을 만들어 주세요."), state)
+    if not p.get("my_pc") or p["my_pc"].get("kind") == "manual-empty":
+        return pack("비교하려면 내 PC 사양이 필요해요.", S.my_pc_empty(), state)
+    return pack("내 PC와 맞춘 PC를 비교해 봤어요.", S.compare_view(state["build"], p), state)
+
+
 def handle_llm(message, req, state):
+    if COMPARE_RE.search(message):                  # 비교 요청(내 PC vs 맞춘 PC): 요청했을 때만 보여 준다
+        return compare_pcs(state)
     hits = specs.find_by_model(message) if specs.is_ask(message) else []
     if hits:                                       # 모델명을 말하며 물으면 사양 자료에서 바로 찾아 보여 준다
         names = ", ".join(d["title"] for d in hits[:2])
@@ -470,6 +486,26 @@ def wizard_show(state, note=None):
                 S.wizard_view(state["build"], state["profile"], step, note), state)
 
 
+def apply_use_answers(uses, ctx, state):
+    """고른 작업(여러 개)의 세부 답을 읽어 게임·프로그램 id와 목표를 정한다. 아무것도 안 고른 작업은 일반 기준을 쓴다."""
+    p, notes, ids, targets = state["profile"], [], [], []
+    for uid in uses:
+        pre = f"{uid}_" if f"{uid}_q0" in ctx else ""
+        got, names, tg = read_answers(uid, ctx, pre)
+        got = [i for i in got if i in GAME_BY_ID]
+        if names:
+            got += resolve_names(names, notes)
+        ids += got or [USE_BY_ID[uid]["generic"]]
+        targets.append(tg)
+    if p.get("use") not in uses:                      # 용도가 바뀌면 이전 목표는 초기화
+        p["target"] = None
+    p["use"], p["uses"] = uses[0], uses
+    merged = merge_targets(targets)
+    if merged:
+        p["target"] = merged
+    return list(dict.fromkeys(ids)), notes
+
+
 def collect_pc_inputs(ctx, state):
     """PC 모드 입력 카드 -> (게임·AI id 목록, 안내 문구). 직접 입력한 이름은 AI가 검색해 오고, 내 PC 입력이 있으면 저장 대상이 된다."""
     p, notes = state["profile"], []
@@ -481,13 +517,15 @@ def collect_pc_inputs(ctx, state):
         extra = ctx.get("extra")
         ids += resolve_names(extra if isinstance(extra, list) else [], notes)
     ids = list(dict.fromkeys(ids))
-    u = ctx.get("use")
-    u = u[0] if isinstance(u, list) and u else u
-    if u in USE_BY_ID:                                # 용도가 바뀌면 이전 목표(해상도·FPS)는 초기화
-        if p.get("use") != u:
-            p["use"], p["target"] = u, None
+    uses = [u for u in (ctx.get("use") if isinstance(ctx.get("use"), list) else [ctx.get("use")]) if u in USE_BY_ID]
+    if uses and not ctx.get("reuse"):
+        ids_u, notes_u = apply_use_answers(uses, ctx, state)       # 고른 작업들의 세부 답 -> 게임·프로그램, 목표(해상도·FPS)
+        ids = list(dict.fromkeys(ids + ids_u))
+        notes += notes_u
+    elif uses:
+        p["use"], p["uses"] = uses[0], uses
     if not ids and p.get("use") in USE_BY_ID:         # 프로그램을 안 골랐으면 용도의 '일반 기준'
-        ids = [USE_BY_ID[p["use"]]["generic"]]
+        ids = [USE_BY_ID[u]["generic"] for u in (p.get("uses") or [p["use"]]) if u in USE_BY_ID]
     try:
         p["budget_man"] = max(10, min(2000, int(float(ctx.get("budget")))))
     except (TypeError, ValueError):

@@ -385,6 +385,10 @@
         "collapsed": {
           "type": "boolean",
           "default": false
+        },
+        "showWhen": {
+          "type": "object",
+          "description": "{path, value}: 데이터 경로의 배열에 value가 들어 있을 때만 보인다"
         }
       },
       "required": [
@@ -427,7 +431,7 @@
       "additionalProperties": false
     },
     "GuideCard": {
-      "description": "초보자용 부품 설명: 쉬운 비유, 하는 일, 서로 주는 영향, 구매 판단법, 용도별 조언. 내용은 서버의 가이드 데이터(RAG 문서)에서만 채운다.",
+      "description": "초보자용 부품 설명: 쉬운 비유, 하는 일, 서로 주는 영향, 구매 판단법, 용도별 조언. 내용은 서버의 가이드 데이터(RAG 문서)에서만 채운다. 터미널 느낌의 간략 카드: 그림 + 한 줄 설명 + 핵심 3줄, 전체 설명은 '자세히 보기'에 접는다.",
       "properties": {
         "component": {
           "const": "GuideCard"
@@ -485,6 +489,10 @@
               "advice"
             ]
           }
+        },
+        "topic": {
+          "type": "string",
+          "description": "부품 주제 id(그림 선택용: cpu, gpu, ram, ssd, display, battery, os, overview)"
         }
       },
       "required": [
@@ -1111,14 +1119,39 @@
         },
         "action": {
           "type": "object"
+        },
+        "multi": {
+          "type": "boolean"
         }
       },
       "required": [
         "component",
         "id",
         "options",
-        "value",
-        "action"
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "ProductPhoto": {
+      "description": "제품 사진 한 장. url은 다나와 이미지 서버(https://img.danuri.io/)만 허용하고, 불러오지 못하면 감춘다.",
+      "properties": {
+        "component": {
+          "const": "ProductPhoto"
+        },
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "alt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "url"
       ],
       "additionalProperties": false
     }

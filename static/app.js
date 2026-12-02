@@ -42,6 +42,15 @@ function setPath(s, p, v) {
   keys.slice(0, -1).forEach(k => { if (typeof cur[k] !== 'object' || cur[k] === null) cur[k] = {}; cur = cur[k]; });
   if (v === null) delete cur[keys.at(-1)]; else cur[keys.at(-1)] = v;
 }
+function surfaceValue(s, p) { let o = s.data; for (const k of String(p).split('/').filter(Boolean)) { if (o == null) return undefined; o = o[k]; } return o; }
+function syncShowWhen(sid) {
+  const s = surfaces[sid]; if (!s) return;
+  document.querySelectorAll('details[data-show-path]').forEach(d => {
+    if (d.dataset.sid !== sid) return;
+    const cur = surfaceValue(s, d.dataset.showPath); const on = Array.isArray(cur) && cur.includes(d.dataset.showValue);
+    d.hidden = !on; if (!on) d.open = false;
+  });
+}
 function resolve(s, v) {                       // {"@path": "/x"} 바인딩 해석 (깊은 값 포함)
   if (Array.isArray(v)) return v.map(x => resolve(s, x));
   if (v && typeof v === 'object') {
@@ -94,6 +103,26 @@ const CASE_KIND = {
   'case-itx': { w: 46, h: 56, win: false, fans: 1 }, 'case-compact': { w: 52, h: 70, win: false, fans: 1 },
   'case-matx': { w: 58, h: 82, win: true, fans: 2 }, 'case-atx': { w: 68, h: 94, win: true, fans: 3 },
 };
+/* 부품 가이드용 선화 그림(부품 사진이 아닌 개념 그림). 고정 SVG라 데이터가 섞이지 않는다. */
+const PART_SVG = {
+  cpu: '<rect x="55" y="25" width="50" height="50" rx="3"/><rect x="66" y="36" width="28" height="28"/><text x="80" y="55" text-anchor="middle" class="t">CPU</text>' +
+    [0, 1, 2, 3, 4].map(i => `<path d="M${62 + i * 9} 25v-9M${62 + i * 9} 75v9M55 ${32 + i * 9}h-9M105 ${32 + i * 9}h9"/>`).join(''),
+  gpu: '<rect x="22" y="22" width="116" height="46" rx="3"/><circle cx="62" cy="45" r="16"/><circle cx="62" cy="45" r="5"/><circle cx="108" cy="45" r="16"/><circle cx="108" cy="45" r="5"/><path d="M30 68v10h60v-10M14 26v38"/><text x="80" y="18" text-anchor="middle" class="t">GPU</text>',
+  ram: '<rect x="14" y="30" width="132" height="34" rx="2"/>' + [0, 1, 2, 3].map(i => `<rect x="${24 + i * 30}" y="38" width="22" height="16"/>`).join('') + '<path d="M14 64v6M146 64v6"/>' + Array.from({ length: 14 }, (_, i) => `<path d="M${22 + i * 9} 64v6"/>`).join('') + '<path d="M78 64v-6h6v6" /><text x="80" y="22" text-anchor="middle" class="t">RAM</text>',
+  ssd: '<rect x="18" y="32" width="124" height="30" rx="3"/><rect x="30" y="39" width="26" height="16"/><rect x="62" y="39" width="26" height="16"/><rect x="94" y="39" width="18" height="16"/><path d="M142 38v18"/><path d="M118 62v6M124 62v6M130 62v6"/><text x="80" y="24" text-anchor="middle" class="t">SSD</text>',
+  display: '<rect x="30" y="14" width="100" height="58" rx="3"/><rect x="36" y="20" width="88" height="46"/><path d="M60 72l-6 12h52l-6-12"/><path d="M36 43h88M80 20v46" class="dim"/>',
+  battery: '<rect x="22" y="28" width="104" height="38" rx="3"/><path d="M126 38h8v18h-8"/><rect x="29" y="35" width="20" height="24"/><rect x="53" y="35" width="20" height="24"/><rect x="77" y="35" width="20" height="24"/><path d="M104 36l-6 12h8l-6 12" class="dim"/>',
+  os: '<rect x="28" y="16" width="104" height="62" rx="3"/><path d="M28 28h104"/><circle cx="37" cy="22" r="2"/><circle cx="45" cy="22" r="2"/><rect x="38" y="36" width="36" height="16"/><rect x="82" y="36" width="40" height="16"/><rect x="38" y="58" width="36" height="14"/><rect x="82" y="58" width="40" height="14"/>',
+  overview: '<rect x="62" y="34" width="36" height="26" rx="2"/><text x="80" y="51" text-anchor="middle" class="t">CPU</text><rect x="8" y="10" width="38" height="22" rx="2"/><text x="27" y="25" text-anchor="middle" class="t">RAM</text><rect x="114" y="10" width="38" height="22" rx="2"/><text x="133" y="25" text-anchor="middle" class="t">GPU</text><rect x="8" y="64" width="38" height="22" rx="2"/><text x="27" y="79" text-anchor="middle" class="t">SSD</text><rect x="114" y="64" width="38" height="22" rx="2"/><text x="133" y="79" text-anchor="middle" class="t">화면</text><path d="M46 21h8l8 17M114 21h-8l-8 17M46 75h8l8-17M114 75h-8l-8-17" class="dim"/>',
+};
+function partArt(id) {
+  const k = PART_SVG[id]; if (!k) return null;
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 160 90'); s.setAttribute('class', 'part-art'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', '부품 개념 그림(제품 사진이 아니에요)');
+  s.innerHTML = k;                                    // 위에 적은 고정 문자열만 쓴다
+  return s;
+}
+
 function caseArt(id) {
   const k = CASE_KIND[id]; if (!k) return null;
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');
@@ -293,6 +322,14 @@ const CATALOG = {
     const b = el('button', 'menu-chip ' + (['laptop', 'pc', 'guide', 'mypc'].includes(c.tone) ? c.tone : 'laptop'), c.label); b.type = 'button';
     b.onclick = () => dispatchAction(X.sid, c, c.label); return b;
   },
+  /* 제품 사진: 사양 자료의 사진 주소(다나와 이미지 서버)만 허용. 불러오지 못하면 조용히 감춘다. */
+  ProductPhoto: c => {
+    const w = el('div', 'prod-photo'); let u;
+    try { u = new URL(String(c.url)); } catch (e) { return w; }
+    if (u.protocol !== 'https:' || u.hostname !== 'img.danuri.io') return w;
+    const i = document.createElement('img'); i.src = u.href; i.alt = String(c.alt || '제품 사진'); i.loading = 'lazy'; i.referrerPolicy = 'no-referrer';
+    i.onerror = () => w.remove(); w.append(i, el('div', 'case-art-cap', '제품 사진(다나와)')); return w;
+  },
   /* 용도 선택: 넓은 외곽선 버튼 6개(2열). 누르면 선택을 저장하고 곧바로 용도별 세부 질문으로 넘어간다. */
   UsePicker: (c, X) => {
     const g = el('div', 'use-grid'), path = c.value && c.value['@path'];
@@ -300,7 +337,15 @@ const CATALOG = {
     (c.options || []).forEach(o => {
       const b = el('button', 'use-btn', String(X.v(o.label))); b.type = 'button';
       b.setAttribute('aria-pressed', cur().includes(o.value));
-      b.onclick = () => { if (path) setPath(X.s, path, [o.value]); dispatchAction(X.sid, c, o.label); };
+      b.onclick = () => {
+        let v = cur().slice();
+        if (c.multi) {                                   // 여러 개 선택: 눌러서 켜고 끄고, 고른 작업의 세부 설정만 보인다
+          v = v.includes(o.value) ? v.filter(x => x !== o.value) : [...v, o.value];
+          if (path) setPath(X.s, path, v);
+          [...g.children].forEach((x, k) => x.setAttribute('aria-pressed', v.includes(c.options[k].value)));
+          syncShowWhen(X.sid);
+        } else { if (path) setPath(X.s, path, [o.value]); dispatchAction(X.sid, c, o.label); }
+      };
       g.append(b);
     });
     return g;
@@ -389,20 +434,32 @@ const CATALOG = {
     if (typeof c.score === 'number') d.append(el('div', 'sc', '관련도 ' + Math.round(c.score * 100) + '%')); return d;
   },
   GuideCard: c => {
-    const d = el('div', 'a-card guide');
-    const h = el('div', 'g-head'); h.append(el('h3', '', c.title)); d.append(h);
-    d.append(el('div', 'g-easy', '쉽게 말하면: ' + c.oneLine));
-    const part = (title, node) => { d.append(el('h4', 'g-h', title)); d.append(node); };
-    part('하는 일', el('p', 'a-text', c.role));
+    // 터미널 느낌의 간략 카드: 그림 + 한 줄 설명 + 핵심 3줄. 전체 설명은 '자세히'에 접어 둔다.
+    const first = t => { const m = String(t || '').match(/^.*?[.!?요다](?=\s|$)/); return (m ? m[0] : String(t || '')).trim(); };
+    const d = el('div', 'a-card guide term');
+    d.append(el('div', 'term-bar', '$ guide --part ' + String(c.topic || 'part')));
+    const art = partArt(c.topic); if (art) { const w = el('div', 'term-art'); w.append(art); d.append(w); }
+    d.append(el('h3', 'term-title', '> ' + c.title));
+    d.append(el('div', 'g-easy', c.oneLine));
+    const rows = el('div', 'term-rows');
+    const row = (k, v) => { const r = el('div', 'term-row'); r.append(el('span', 'k', k), el('span', 'v', v)); rows.append(r); };
+    row('하는 일', first(c.role));
+    (c.affects || []).slice(0, 2).forEach(a => row(a.with, first(a.effect)));
+    row('살 때', first(c.buying));
+    d.append(rows);
+    const more = document.createElement('details'); more.className = 'sec term-more';
+    more.append(el('summary', '', '자세히 보기'));
+    const inner = el('div', 'a-col');
+    inner.append(el('h4', 'g-h', '하는 일'), el('p', 'a-text', c.role));
     const ul = el('ul', 'g-list');
     (c.affects || []).forEach(a => { const li = el('li'); li.append(el('b', '', a.with + ' '), document.createTextNode(a.effect)); ul.append(li); });
-    part('서로 어떤 영향을 줘요?', ul);
-    part('살 때는 이렇게 판단하세요', el('p', 'a-text g-buy', c.buying));
+    inner.append(el('h4', 'g-h', '서로 어떤 영향을 줘요?'), ul, el('h4', 'g-h', '살 때는 이렇게 판단하세요'), el('p', 'a-text g-buy', c.buying));
     if ((c.levels || []).length) {
       const t = document.createElement('table'); t.className = 'g-tbl';
       c.levels.forEach(l => { const tr = document.createElement('tr'); tr.append(el('th', '', l.usage), el('td', '', l.advice)); t.append(tr); });
-      const w = el('div', 'tbl'); w.append(t); part('용도별로 보면', w);
+      const w = el('div', 'tbl'); w.append(t); inner.append(el('h4', 'g-h', '용도별로 보면'), w);
     }
+    more.append(inner); d.append(more);
     return d;
   },
   SpecExplain: c => {
@@ -425,6 +482,10 @@ const CATALOG = {
   },
   Section: (c, X) => {
     const d = document.createElement('details'); d.className = 'sec'; if (!c.collapsed) d.open = true;
+    if (c.showWhen) {                                     // 다른 값(예: 고른 작업)에 따라 나타나는 묶음
+      d.dataset.sid = X.sid; d.dataset.showPath = c.showWhen.path; d.dataset.showValue = c.showWhen.value;
+      const cur = X.s.data && surfaceValue(X.s, c.showWhen.path); d.hidden = !(Array.isArray(cur) && cur.includes(c.showWhen.value));
+    }
     d.append(el('summary', '', c.title)); const b = el('div', 'a-col'); b.append(...X.kids(c.children)); d.append(b); return d;
   },
   InfoAlert: c => {

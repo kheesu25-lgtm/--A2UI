@@ -317,7 +317,7 @@ def test_set_build_conditions_with_my_pc_and_save_signal():
     ctx = {"games": ["lol", "valorant"], "ai": [], "extra": [], "budget": 100, "cpu": "i5-8400", "gpu": "GTX 1060 6GB", "ram": ["16"]}
     r = TestClient(main.app).post("/api/chat", json={"action": {"name": "set_build_conditions", "context": ctx}, "state": st}).json()
     msgs = json.dumps(r["messages"], ensure_ascii=False)
-    assert "RunGuide" in msgs and '"mine"' in msgs and "CompareTable" in msgs          # 내 PC와 나란히 비교
+    assert "RunGuide" in msgs and '"mine"' not in msgs and "CompareTable" not in msgs   # 견적 화면에는 비교를 자동으로 붙이지 않는다
     assert r["save_my_pc"]["cpu"] == 2 and r["state"]["profile"]["my_pc"]["gpu"] == 1   # 브라우저가 저장할 값
     valid_stream(r["messages"])
     r2 = TestClient(main.app).post("/api/chat", json={"action": {"name": "check_my_pc", "context": ctx}, "state": main.new_state()}).json()
@@ -695,7 +695,7 @@ def test_use_flow_pick_question_answer_generic():
     c = TestClient(main.app)
     base = {"budget": 150, "cpu": "", "gpu": "", "ram": ["16"]}
     card = json.dumps(S.ask_build_conditions({}), ensure_ascii=False)
-    assert "UsePicker" in card and "어떤 작업을 할 PC인가요" in card and "TagInput" not in card
+    assert "UsePicker" in card and "어떤 작업을 할 PC인가요" in card and "showWhen" in card and "여러 개 가능" in card     # 여러 개 선택 + 작업별 드롭다운
     assert [u["label"] for u in uses.USES] == ["게임", "3D 툴", "로컬 AI", "디자인", "영상 편집", "기타"]
     r = c.post("/api/chat", json={"action": {"name": "pick_use", "context": dict(base, use=["video"])}, "state": main.new_state()}).json()
     txt = json.dumps(r["messages"], ensure_ascii=False)
@@ -741,6 +741,8 @@ def test_danawa_specs_rag_lookup_and_cards():
     assert specs.find_by_model("램이 뭐예요?") == [] and not specs.is_ask("롤 144 돌려줘")
     rows = specs.key_rows(hit[0]); assert {"label": "코어 수", "value": "8코어"} in rows and len(rows) >= 4
     v = S.spec_cards(hit); valid_stream(v)
+    case = next(d for d in rag.DANAWA if d["category"] == "케이스")
+    assert "ProductPhoto" not in json.dumps(v) and "ProductPhoto" in json.dumps(S.spec_cards([case]))      # 사진은 케이스만
     assert "CompareTable" in json.dumps(v, ensure_ascii=False) and "다나와" in json.dumps(v, ensure_ascii=False)
     saved, main.client = main.client, None
     try:
@@ -749,6 +751,53 @@ def test_danawa_specs_rag_lookup_and_cards():
         main.client = saved
     assert "9800X3D" in json.dumps(r["messages"], ensure_ascii=False) and "GEMINI_API_KEY" not in json.dumps(r, ensure_ascii=False)   # AI 없이도 사양 카드
     assert "5600MHz" in specs.context_text(specs.find_by_model("KLEVV DDR5 5600 스펙", 1)) or True
+
+
+def test_compare_my_pc_and_built_pc_only_on_request():
+    c = TestClient(main.app)
+    mine = {"name": "내 컴퓨터", "cpu_text": "i5-8400", "gpu_text": "GTX 1060", "ram": 16, "cpu": 2, "gpu": 1, "vram": 6, "amd": False, "how": {}, "notes": []}
+    st = main.new_state(); st["profile"]["my_pc"] = mine
+    r = c.post("/api/chat", json={"action": {"name": "pick_use", "context": {"use": ["game"], "budget": 150, "cpu": "", "gpu": "", "ram": ["16"]}}, "state": st}).json()
+    r = c.post("/api/chat", json={"action": {"name": "use_generic", "context": {"use": ["game"]}}, "state": r["state"]}).json()
+    assert r["state"]["build"] and "CompareTable" not in json.dumps(r["messages"])            # 맞춘 PC 화면에는 비교가 자동으로 안 나온다
+    saved, main.client = main.client, None
+    try:
+        for q in ("내 PC랑 맞춘 PC 비교해줘", "지금 쓰는 컴퓨터와 방금 맞춘 견적 차이 알려줘"):
+            v = c.post("/api/chat", json={"message": q, "state": r["state"]}).json()
+            t = json.dumps(v["messages"], ensure_ascii=False)
+            assert "내 PC와 맞춘 PC 비교" in t and "CompareTable" in t and "RunGuide" in t and "내 PC" in t    # 말했을 때만 비교 화면
+        v0 = c.post("/api/chat", json={"message": "내 PC랑 맞춘 PC 비교해줘", "state": main.new_state()}).json()
+        assert "먼저 견적" in json.dumps(v0["messages"], ensure_ascii=False) or "아직 없어요" in json.dumps(v0["messages"], ensure_ascii=False)   # 맞춘 PC가 없으면 안내
+        st2 = {**r["state"], "profile": {**r["state"]["profile"], "my_pc": None}}
+        v1 = c.post("/api/chat", json={"message": "내 PC랑 맞춘 PC 비교해줘", "state": st2}).json()
+        assert "저장된 내 컴퓨터가 없어요" in json.dumps(v1["messages"], ensure_ascii=False)            # 내 PC가 없으면 입력 안내
+    finally:
+        main.client = saved
+
+
+def test_multi_use_selection_with_per_use_dropdowns():
+    from app import uses
+    c = TestClient(main.app)
+    v = S.ask_build_conditions({}); valid_stream(v)
+    comps = {x["id"]: x for x in v[1]["updateComponents"]["components"]}
+    secs = [x for x in comps.values() if x["component"] == "Section" and x.get("showWhen")]
+    assert len(secs) == 6 and {x["showWhen"]["value"] for x in secs} == {u["id"] for u in uses.USES}      # 작업마다 드롭다운
+    assert next(x for x in comps.values() if x["component"] == "UsePicker")["multi"] is True
+    data = v[2]["updateDataModel"]["value"]
+    assert "game_q0" in data and "video_x0" in data                                                          # 작업별로 값 경로가 겹치지 않는다
+    ctx = {"use": ["game", "video"], "game_q0": ["lol"], "game_x0": [], "game_q1": ["QHD"], "game_x1": [], "game_q2": ["144"], "game_x2": [],
+           "video_q0": [], "video_x0": [], "video_q1": ["4K"], "video_q2": ["big"], "budget": 200, "cpu": "", "gpu": "", "ram": ["16"]}
+    saved, main.client = main.client, None
+    try:
+        r = c.post("/api/chat", json={"action": {"name": "set_build_conditions", "context": ctx}, "state": main.new_state()}).json()
+    finally:
+        main.client = saved
+    p = r["state"]["profile"]
+    assert p["uses"] == ["game", "video"] and p["titles"] == ["lol", "use-video"]                          # 고른 게임 + 영상 편집은 일반 기준
+    assert p["target"] == {"res": "4K", "fps": 144, "heavy": True} and r["state"]["build"]                  # 해상도·FPS는 높은 쪽, 무거운 작업은 하나라도
+    assert uses.merge_targets([{"res": "FHD", "fps": 60}, {"res": "QHD"}]) == {"res": "QHD", "fps": 60}
+    r2 = c.post("/api/chat", json={"action": {"name": "set_build_conditions", "context": {"use": [], "budget": 100}}, "state": main.new_state()}).json()
+    assert "UsePicker" in json.dumps(r2["messages"], ensure_ascii=False)                                   # 작업을 안 골랐으면 다시 묻는다
 
 
 def test_target_raises_requirements():
