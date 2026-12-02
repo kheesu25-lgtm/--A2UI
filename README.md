@@ -1,27 +1,44 @@
-# 말로 맞추는 노트북·PC 견적 (RAG + VUI + A2UI)
+# 스펙터미널 · SPEC TERMINAL
 
-- **RAG**: Gemini 임베딩으로 노트북/부품 데이터 검색 (`app/rag.py`)
-- **VUI**: 브라우저 음성 인식(STT)·음성 답변(TTS) (`static/app.js`)
-- **A2UI v1.0**: 서버가 `createSurface / updateComponents / updateDataModel` 메시지로 화면을 설명하고, 클라이언트가 카탈로그 컴포넌트로 렌더링 (`app/a2ui.py`, `app/screens.py`, `catalog/laptop_catalog.json`)
-- PC 조립: 호환성 검사(소켓·메모리·폼팩터·GPU 길이·파워)와 합계는 서버 함수(`app/compat.py`)가 계산
+**말로 맞추는 PC·노트북 견적**
 
-## 실행
+쓰려는 프로그램과 예산을 말하거나 입력하면, 용도에 맞는 노트북이나 조립 PC 구성을 추천하는 웹 앱입니다. 추천 결과를 카드, 비교표, 부품 선택 화면으로 보여주며, 인터페이스는 녹색 CRT 화면과 물리 키를 쓰던 레트로 터미널에서 가져왔습니다.
+
+## 주요 기능
+
+| 메뉴 | 할 수 있는 일 |
+| --- | --- |
+| 노트북 | 예산과 사용 조건으로 제품 후보를 추천받고, 용도 적합도와 주요 사양을 비교합니다. |
+| PC | 게임, 3D, 로컬 AI, 디자인, 영상 편집 등 여러 용도를 선택하고 용도별 질문에 답합니다. 견적을 받거나 부품을 하나씩 골라 호환성을 확인할 수 있습니다. |
+| 부품 가이드 | PC 부품의 역할과 선택 기준을 살펴봅니다. |
+| 내 컴퓨터 | 현재 PC 사양을 저장하고, 필요할 때 추천 구성과 비교합니다. |
+
+## 구현
+
+- **A2UI** · 서버가 `createSurface`, `updateComponents`, `updateDataModel` 메시지를 보내면 브라우저가 [커스텀 카탈로그](catalog/laptop_catalog.json)를 바탕으로 화면을 렌더링합니다.
+- **RAG** · [검색 모듈](app/rag.py)이 Gemini 임베딩을 사용해 추천에 필요한 카탈로그 항목을 찾습니다.
+- **VUI** · 브라우저의 음성 인식으로 입력하고, 음성 합성으로 답변을 읽을 수 있습니다. 텍스트로도 이용할 수 있습니다.
+- **부품 검증** · [호환성 모듈](app/compat.py)이 소켓, 메모리, 폼팩터, GPU 길이, 전원 등 조립 조건을 확인합니다. 실제 판매처 가격 조회는 네이버 쇼핑 검색 API를 연결했을 때 사용할 수 있습니다.
+
+## 로컬 실행
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-copy .env.example .env      # .env에 GEMINI_API_KEY 입력
+Copy-Item .env.example .env
+# .env에 GEMINI_API_KEY를 입력합니다.
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
-`http://localhost:8000` (Chrome/Edge). 음성 인식은 https 또는 localhost에서만 동작합니다.
 
-## 테스트
+브라우저에서 [localhost:8000](http://localhost:8000)을 엽니다. 음성 인식은 지원 브라우저와 마이크 권한이 필요합니다. API 키와 설정 항목은 [환경 변수 예시](.env.example)를 참고하세요. 가격 비교를 사용하려면 `NAVER_CLIENT_ID`와 `NAVER_CLIENT_SECRET`도 설정합니다.
+
+저장소에 포함된 카탈로그 가격은 시연용 예시 데이터입니다. 실제 구매가나 재고는 판매처에서 확인하세요.
+
+## 디자인과 테스트
+
+- [피그마 최종 화면](https://www.figma.com/design/YxjVr7nEkJO163aZwyuul2/A2UI?node-id=52-940) · [피그마 컴포넌트](https://www.figma.com/design/YxjVr7nEkJO163aZwyuul2/A2UI?node-id=52-2186)
+- [디자인 명세](docs/DESIGN.md) · [제품 요구사항](docs/PRD.md)
+
 ```powershell
 .\.venv\Scripts\python.exe tests\test_core.py
 ```
-
-## 데이터
-`data/laptops.json`, `data/parts.json`은 **데모용 가상 데이터**입니다. `data/make_sample.py`, `data/make_parts.py`를 참고해 실제 데이터로 교체하세요.
-
-## 폴더 구조
-- `app/` 서버 코드(main=진입점, screens=화면, pcfit·compat·mypc=PC 계산, rag=검색, prices=가격 비교 등)
-- `static/` 화면(렌더러·CSS), `catalog/` A2UI 커스텀 카탈로그, `data/` 데이터, `docs/` PRD·디자인, `tests/` 테스트
