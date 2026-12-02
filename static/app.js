@@ -492,7 +492,13 @@ function render(d, payload, userLabel) {
   const u = payload.message || (payload.action && (payload.action.userMessage || userLabel)) || '';
   if (u) history.push({ role: 'user', text: u });
   const turn = newTurn();
-  if (d.speech) { history.push({ role: 'model', text: d.speech }); bubble('bot', d.speech, turn); speak(d.speech); }
+  if (d.speech) {
+    history.push({ role: 'model', text: d.speech });
+    // 같은 문장이 화면(카드)에도 그대로 들어 있으면 말풍선은 한 번만 보여 준다(소리는 그대로 읽는다)
+    const dup = JSON.stringify(d.messages || []).includes(JSON.stringify(d.speech).slice(1, -1));
+    if (!dup) bubble('bot', d.speech, turn);
+    speak(d.speech);
+  }
   (d.messages || []).forEach(handleMessage);
   // 새 응답은 맨 아래가 아니라 '처음'부터 보이게 한다
   requestAnimationFrame(() => log.scrollTo({ top: Math.max(0, log.scrollTop + turn.getBoundingClientRect().top - log.getBoundingClientRect().top - 8), behavior: 'smooth' }));
