@@ -40,11 +40,13 @@ body{margin:0;background:var(--outer);color:var(--text);font:14px/1.55 var(--f-u
   box-shadow:inset 0 5px 12px rgba(0,0,0,.82),0 2px 4px rgba(83,89,81,.33)}
 .screen::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:12px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.010) 0 1px,transparent 1px 3px)}
 #log{height:100%;overflow-y:auto;overflow-x:hidden;padding:12px 16px 12px;scroll-behavior:smooth;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#69A285 transparent}
+:is(.tbl,.a-list.horizontal){scrollbar-width:thin;scrollbar-color:#69A285 transparent}
 @supports selector(::-webkit-scrollbar){
-  #log,.build-summary-panel{scrollbar-width:auto;scrollbar-color:auto}
-  #log::-webkit-scrollbar,.build-summary-panel::-webkit-scrollbar{width:4px}
-  #log::-webkit-scrollbar-track,.build-summary-panel::-webkit-scrollbar-track{background:transparent}
-  #log::-webkit-scrollbar-thumb,.build-summary-panel::-webkit-scrollbar-thumb{background:#69A285;border-radius:0}
+  :is(#log,.build-summary-panel,.tbl,.a-list.horizontal){scrollbar-width:auto;scrollbar-color:auto}
+  :is(#log,.build-summary-panel,.tbl,.a-list.horizontal)::-webkit-scrollbar{width:4px;height:4px}
+  :is(#log,.build-summary-panel,.tbl,.a-list.horizontal)::-webkit-scrollbar-track{background:transparent}
+  :is(#log,.build-summary-panel,.tbl,.a-list.horizontal)::-webkit-scrollbar-thumb{background:#69A285;border-radius:0}
+  :is(#log,.build-summary-panel,.tbl,.a-list.horizontal)::-webkit-scrollbar-button{display:none}
 }
 
 /* ---------- 조작부: 개별 키캡 (공통 받침 없음) ---------- */
