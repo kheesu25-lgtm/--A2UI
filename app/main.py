@@ -19,7 +19,7 @@ from . import prices  # noqa: E402
 from . import screens as S  # noqa: E402
 from . import wizard  # noqa: E402
 from .compat import CATS, CAT_LABEL, check_build, missing, parts_of, total  # noqa: E402
-from .uses import USE_BY_ID, USES
+from .uses import USE_BY_ID, USES, read_answers
 from .rag import (GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
                  guide_text, laptop_text, part_text)
 
@@ -569,6 +569,25 @@ def handle_action(req, state):
         state["build"] = wizard.truncate(state["build"], new)
         state["wizard"] = {"step": new}
         return wizard_show(state, "앞 부품을 바꾸면 뒤 부품도 다시 호환을 확인해요." if name == "wizard_goto" and new < step else None), None
+    if name == "use_submit":                          # 용도별 질문 카드(선택 + 직접 입력) 제출
+        if not S.build_enabled():
+            return pack("지금은 노트북 추천만 지원해요.", S.welcome(), state), None
+        uid = ctx.get("use")
+        uid = uid[0] if isinstance(uid, list) and uid else uid
+        if uid not in USE_BY_ID:
+            return pack("먼저 어떤 작업을 할 PC인지 골라 주세요.", S.ask_build_conditions(p, "먼저 ‘어떤 작업을 할 PC인가요?’에서 하나를 골라 주세요."), state), None
+        p["mode"], p["use"] = "build", uid
+        ids, names, target = read_answers(uid, ctx)
+        notes = []
+        ids = [i for i in ids if i in GAME_BY_ID]
+        if names:
+            ids += resolve_names(names, notes)
+        p["titles"] = list(dict.fromkeys(ids))
+        p["target"] = target or None
+        state["build"] = {}
+        if not p.get("budget_man"):
+            return pack("예산은 어느 정도로 생각하세요?", S.ask_build_conditions(p, " ".join(notes) or None), state), None
+        return build_flow(state, "", notes), None
     if name in ("pick_use", "use_generic"):          # PC 용도별 질문: 용도 선택 -> 세부 질문(채팅) / 일반 기준으로 바로
         if not S.build_enabled():
             return pack("지금은 노트북 추천만 지원해요.", S.welcome(), state), None
@@ -584,7 +603,7 @@ def handle_action(req, state):
         if name == "pick_use":
             p["use"], p["titles"], p["target"] = uid, [], None
             u = USE_BY_ID[uid]
-            return pack(f"{u['label']} 작업이군요. 아래 질문에 채팅창으로 답해 주세요.",
+            return pack(f"{u['label']} 작업이군요. 아래에서 고르거나 직접 적어 주세요. 채팅창에 적어도 돼요.",
                         S.use_question_view(uid, p, " ".join(notes) or None), state) | res_extra, None
         p["use"], p["titles"] = uid, []
         return build_flow(state, "", notes) | res_extra, None

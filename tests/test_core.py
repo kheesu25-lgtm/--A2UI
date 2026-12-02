@@ -710,6 +710,26 @@ def test_use_flow_pick_question_answer_generic():
     assert p["titles"] == ["lol"] and p["target"] == {"res": "QHD", "fps": 144} and r4["state"]["build"]   # 채팅 답으로 이름·조건 반영
 
 
+def test_use_question_card_choices_plus_text_and_submit():
+    from app import uses
+    c = TestClient(main.app)
+    base = {"budget": 150, "cpu": "", "gpu": "", "ram": ["16"]}
+    for u in uses.USES:                                                   # 모든 용도: 선택지 또는 직접 입력이 있고 제출 버튼이 있다
+        v = S.use_question_view(u["id"], {}); valid_stream(v)
+        t = json.dumps(v, ensure_ascii=False)
+        assert "use_submit" in t and "TagInput" in t and ("ChoicePicker" in t or u["id"] == "misc")
+    r = c.post("/api/chat", json={"action": {"name": "pick_use", "context": dict(base, use=["game"])}, "state": main.new_state()}).json()
+    assert "QHD" in json.dumps(r["messages"], ensure_ascii=False) and "144" in json.dumps(r["messages"], ensure_ascii=False)
+    ctx = {"use": ["game"], "q0": ["lol", "valorant"], "x0": [], "q1": ["QHD"], "x1": [], "q2": ["144"], "x2": []}
+    r2 = c.post("/api/chat", json={"action": {"name": "use_submit", "context": ctx}, "state": r["state"]}).json()
+    p = r2["state"]["profile"]
+    assert p["titles"] == ["lol", "valorant"] and p["target"] == {"res": "QHD", "fps": 144} and r2["state"]["build"]   # 선택한 값으로 바로 견적
+    ids, names, tg = uses.read_answers("video", {"q0": ["Premiere Pro"], "x0": ["베가스"], "q1": ["4K"], "q2": ["big"]})
+    assert names == ["Premiere Pro", "베가스"] and tg == {"res": "4K", "heavy": True}
+    r3 = c.post("/api/chat", json={"action": {"name": "use_submit", "context": {"use": ["video"], "q0": [], "x0": []}}, "state": r["state"]}).json()
+    assert "일반 기준" in json.dumps(r3["messages"], ensure_ascii=False) and r3["state"]["build"]                      # 아무것도 안 골라도 일반 기준
+
+
 def test_target_raises_requirements():
     from app import pcfit
     g = {"id": "x", "kind": "game", "name": "x", "min": {"cpu": 1, "gpu": 1, "ram": 8, "vram": 2}, "rec": {"cpu": 2, "gpu": 2, "ram": 16, "vram": 4}}

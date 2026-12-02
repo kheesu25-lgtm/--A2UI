@@ -264,17 +264,31 @@ def ask_build_conditions(profile, note=None):
 
 
 def use_question_view(use_id, profile, note=None):
-    """용도를 고른 뒤 세부 질문. 답은 아래 채팅 입력창에 적는다."""
+    """용도를 고른 뒤 세부 질문. 질문마다 선택지(칩) + 직접 입력(글)을 함께 주고, 채팅창에 한 번에 적어도 된다."""
     s = Surface()
     u = USE_BY_ID[use_id]
-    asks = [f"{i}. {a}" for i, a in enumerate(u["asks"], 1)]
-    kids = [s.add("Heading", text=f"{u['label']} 작업, 이것만 알려 주세요", sub="아래 내용을 채팅 입력창에 한 번에 적거나 말해 주세요."),
-            s.add("InfoAlert", title="물어볼 내용", tone="info", message="  ".join(asks)),
-            s.text(u["example"], "caption")]
+    data, ctx, kids = {}, {"use": [use_id]}, []
+    kids.append(s.add("Heading", text=f"{u['label']} 작업, 이것만 알려 주세요",
+                      sub="아래에서 고르거나 직접 적어 주세요. 채팅 입력창에 한 번에 적거나 말해도 돼요."))
+    for i, q in enumerate(u["questions"]):
+        opts = q["options"]
+        if opts in ("game", "ai"):
+            opts = [[g["name"], g["id"]] for g in GAMES if g["kind"] == opts and not g.get("generic") and not g.get("source")]
+        data[f"q{i}"], data[f"x{i}"] = [], []
+        ctx[f"q{i}"], ctx[f"x{i}"] = path(f"/q{i}"), path(f"/x{i}")
+        label = f"{i + 1}. {q['label']}"
+        if opts:
+            kids.append(s.add("ChoicePicker", label=label, variant="multipleSelection" if q.get("multi") else "mutuallyExclusive",
+                              displayStyle="chips", options=[{"label": a, "value": b} for a, b in opts], value=path(f"/q{i}")))
+        if q.get("extra"):
+            kids.append(s.add("TagInput", label=label if not opts else "직접 입력", placeholder=q["extra"], value=path(f"/x{i}")))
+    kids.append(s.text(u["example"], "caption"))
     if note:
         kids.append(s.add("InfoAlert", message=note, tone="info"))
-    kids.append(s.row([s.button("일반 기준으로 바로 맞추기", "use_generic", {"use": [use_id], "reuse_budget": True}, variant="primary"),
+    kids.append(s.row([s.button("이 조건으로 PC 맞추기", "use_submit", ctx, variant="primary"),
+                       s.button("일반 기준으로 바로 맞추기", "use_generic", {"use": [use_id]}),
                        s.button("다른 작업 고르기", "ask_build_conditions")]))
+    s.data = data
     return s.messages([s.card(s.col(kids))])
 
 
