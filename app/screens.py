@@ -755,21 +755,41 @@ def price_setup_view():
         s.add("InfoAlert", title="실제 가격 비교에는 쇼핑 API 키가 필요해요", tone="info",
               message="ReefAPI에서 키를 발급받아 서버의 .env에 REEFAPI_KEY로 저장한 뒤 서버를 다시 시작하세요. "
                       "지금 견적에 표시된 금액은 참고용이에요."),
-        s.row([s.button("구성 보기", "show_build", variant="primary"), s.button("처음으로", "restart")])])
+        s.row([s.button("예시 가격 보기", "price_example", variant="primary"), s.button("구성 보기", "show_build")])])
 
 
-def price_view(build, res):
+def price_example_view(build):
+    rows = []
+    for category, part in parts_of(build).items():
+        price = part["price_krw"]
+        if price <= 0:
+            continue
+        offers = [{"mall": f"예시 판매처 {label}", "price": price + offset}
+                  for label, offset in (("A", 0), ("B", 7000), ("C", 15000))]
+        rows.append({"category": category, "name": part["name"], "best": price, "status": "ok", "offers": offers})
+    return price_view(build, {"rows": rows, "found": len(rows), "count": len(parts_of(build)),
+                             "total": sum(row["best"] for row in rows), "errors": []}, example=True)
+
+
+def price_view(build, res, example=False):
     """부품별 최저가(쇼핑 검색 결과) 비교"""
     s = Surface()
-    kids = [s.add("Heading", text="부품 최저가 비교",
-                  sub="다나와를 통해 조회한 카드 결제 가능 판매가예요. 배송비는 제외되며 모델과 결제 금액은 판매처에서 확인하세요.")]
+    kids = [s.add("Heading", text="부품 가격 비교 · 예시" if example else "부품 최저가 비교",
+                  sub="현재 구성으로 가격 비교 방법을 미리 볼 수 있어요. 판매처와 금액은 예시예요." if example
+                  else "다나와를 통해 조회한 카드 결제 가능 판매가예요. 배송비는 제외되며 모델과 결제 금액은 판매처에서 확인하세요.")]
     for err in res["errors"]:
         kids.append(s.add("InfoAlert", message=err, tone="error"))
+    empty = not example and not res["found"]
+    if empty:                      # 실제 가격을 못 받았으면 예시 화면 버튼을 맨 위에 바로 보여 준다
+        kids.append(s.row([s.button("예시 가격 화면 보기", "price_example", variant="primary")]))
     rows = [dict(r, label=CAT_LABEL.get(r["category"], r["category"])) for r in res["rows"]]
     kids.append(s.add("PriceCompare", rows=rows, found=res["found"], count=res["count"], total=res["total"],
-                      reference=total(build)))
-    kids.append(s.row([s.button("다시 조회", "price_compare", variant="primary"), s.button("구성 보기", "show_build"),
-                       s.button("처음으로", "restart")]))
+                      reference=total(build), example=example))
+    actions = [s.button("실시간 가격 조회" if example else "다시 조회", "price_compare"),
+               s.button("구성 보기", "show_build")]
+    if not example and not empty:
+        actions.insert(0, s.button("예시 가격 보기", "price_example", variant="primary"))
+    kids.append(s.row(actions))
     return s.messages(kids)
 
 

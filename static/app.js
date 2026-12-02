@@ -188,7 +188,11 @@ const CATALOG = {
   /* 도메인 커스텀: 부품별 최저가 비교(쇼핑 검색 결과). 링크는 https만, 새 창으로 */
   PriceCompare: c => {
     const d = el('div', 'a-card pricecmp'), won2 = n => Number(n).toLocaleString('ko-KR') + '원';
-    const head = el('div', 'a-text', `조회된 ${c.found}/${c.count}개 부품 · 최저가 합계 `); head.append(el('b', 'price', won2(c.total))); d.append(head);
+    const head = el('div', 'a-text', c.found
+      ? (c.example ? '예시 최저가 합계 ' : `조회된 ${c.found}/${c.count}개 부품 · 조회된 부품 합계 `)
+      : '가격이 확인된 부품이 없어요.');
+    if (c.found) head.append(el('b', 'price', won2(c.total)));
+    d.append(head);
     const withOffers = (c.rows || []).filter(r => (r.offers || []).length);
     if (withOffers.length) {                           // 같은 부품의 판매가를 0원부터 해당 부품의 최고 비교가까지 막대로 (부품별 눈금은 독립)
       const chart = el('div', 'pc-chart'); chart.setAttribute('role', 'img'); chart.setAttribute('aria-label', '쇼핑몰별 가격 막대 그래프');
@@ -219,7 +223,8 @@ const CATALOG = {
       });
       d.append(row);
     });
-    d.append(el('div', 'a-text caption', `현재 견적 가격(가상 데이터) ${won2(c.reference)}와는 비교하지 않아요. 가격은 조회 시점 기준이며 쇼핑몰에서 달라질 수 있어요.`));
+    d.append(el('div', 'a-text caption', c.example ? '판매처와 금액은 예시이며 구매 링크는 제공하지 않아요.'
+      : `현재 견적 가격(가상 데이터) ${won2(c.reference)}와는 비교하지 않아요. 가격은 조회 시점 기준이며 쇼핑몰에서 달라질 수 있어요.`));
     return d;
   },
   /* 도메인 커스텀: 내 컴퓨터 사양 카드 */
@@ -541,7 +546,7 @@ function dispatchAction(sid, comp, label) {
   if (busy) return;
   const s = surfaces[sid], ev = comp.action && comp.action.event; if (!s || !ev) return;
   const ctxVals = resolve(s, ev.context || {});
-  const tabOf = { restart: 'home', guide_menu: 'guide', show_guide: 'guide', show_my_pc: 'mypc', show_settings: 'mypc', settings_details: 'mypc', save_settings: 'mypc', clear_settings: 'mypc', ask_build_conditions: 'pc', pick_use: 'pc', use_submit: 'pc', use_generic: 'pc', set_build_conditions: 'pc', check_my_pc: 'pc', start_wizard: 'pc', wizard_pick: 'pc', wizard_back: 'pc', wizard_goto: 'pc', wizard_auto: 'pc' };
+  const tabOf = { restart: 'home', guide_menu: 'guide', show_guide: 'guide', show_my_pc: 'mypc', show_settings: 'mypc', settings_details: 'mypc', save_settings: 'mypc', clear_settings: 'mypc', ask_build_conditions: 'pc', pick_use: 'pc', use_submit: 'pc', use_generic: 'pc', set_build_conditions: 'pc', check_my_pc: 'pc', start_wizard: 'pc', wizard_pick: 'pc', wizard_back: 'pc', wizard_goto: 'pc', wizard_auto: 'pc', price_compare: 'pc', price_example: 'pc' };
   if (ev.name === 'set_mode') setTab(ctxVals.mode === 'build' ? 'pc' : 'laptop'); else if (tabOf[ev.name]) setTab(tabOf[ev.name]);
   const action = { name: ev.name, surfaceId: sid, sourceComponentId: comp.id, timestamp: new Date().toISOString(), context: ctxVals };
   if (ev.userMessage) action.userMessage = ev.userMessage;

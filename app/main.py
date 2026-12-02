@@ -723,9 +723,11 @@ def handle_action(req, state):
         out = build_flow(state, "", notes)
         out["open_build_summary"] = bool((out.get("build_summary") or {}).get("parts"))
         return out | res_extra, None
-    if name == "price_compare":
+    if name in {"price_compare", "price_example"}:
         if not state.get("build"):
             return pack("비교할 PC 구성이 아직 없어요.", S.text_only("비교할 PC 구성이 아직 없어요. 먼저 PC를 맞춰 주세요."), state), None
+        if name == "price_example":
+            return pack("예시 가격으로 비교 화면을 보여드릴게요.", S.price_example_view(state["build"]), state), None
         if not prices.has_key():
             return pack("실제 가격 비교에는 쇼핑 API 키가 필요해요.", S.price_setup_view(), state), None
         res = prices.compare_build(state["build"])

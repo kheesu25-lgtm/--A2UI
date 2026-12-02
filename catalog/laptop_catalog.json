@@ -890,6 +890,10 @@
               "status"
             ]
           }
+        },
+        "example": {
+          "type": "boolean",
+          "description": "예시 가격 화면(가상 판매처·금액, 구매 링크 없음)"
         }
       },
       "required": [
