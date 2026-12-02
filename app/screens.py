@@ -386,14 +386,14 @@ def my_pc_saved(my):
     kids = [s.add("Heading", text="내 컴퓨터로 저장했어요", sub="앞으로 게임·프로그램이 돌아가는지 이 사양으로 바로 비교할 수 있어요."),
             my_pc_card(s, my),
             s.text("저장 위치: 이 브라우저(서버에는 저장되지 않아요). 브라우저 데이터를 지우면 사라져요.", "caption"),
-            s.row([s.button("내 게임 돌아가는지 보기", "ask_build_conditions", variant="primary"), s.button("처음으로", "restart")])]
+            s.row([s.button("내 프로그램 돌아가는지 보기", "ask_build_conditions", variant="primary"), s.button("처음으로", "restart")])]
     return s.messages(kids)
 
 
 def my_pc_show(my):
     s = Surface()
     return s.messages([s.add("Heading", text="내 컴퓨터"), my_pc_card(s, my),
-                       s.row([s.button("게임 돌아가는지 보기", "ask_build_conditions", variant="primary"),
+                       s.row([s.button("프로그램 돌아가는지 보기", "ask_build_conditions", variant="primary"),
                               s.button("지우기", "clear_my_pc"), s.button("내 설정", "show_settings"), s.button("처음으로", "restart")])])
 
 
