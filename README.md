@@ -42,6 +42,14 @@ Copy-Item .env.example .env
 
 저장소에 포함된 카탈로그 가격은 시연용 예시 데이터입니다. 실제 구매가나 재고는 판매처에서 확인하세요.
 
+## Render 배포
+
+1. [Render](https://dashboard.render.com)에서 **New > Blueprint**를 고르고 이 저장소를 연결합니다. 설정은 [render.yaml](render.yaml)을 씁니다.
+2. `GEMINI_API_KEY`와 (가격 조회를 쓸 때만) `REEFAPI_KEY`를 입력합니다.
+3. 배포가 끝나면 `https://<서비스 이름>.onrender.com` 주소로 접속합니다.
+
+무료 플랜은 한동안 접속이 없으면 잠들어 첫 화면이 늦게 열립니다. 서버에 저장한 게임 조회 캐시와 가격 이력은 다시 배포하거나 재시작하면 사라집니다.
+
 ## 디자인과 테스트
 
 - [피그마 최종 화면](https://www.figma.com/design/YxjVr7nEkJO163aZwyuul2/A2UI?node-id=52-940) · [피그마 컴포넌트](https://www.figma.com/design/YxjVr7nEkJO163aZwyuul2/A2UI?node-id=52-2186)

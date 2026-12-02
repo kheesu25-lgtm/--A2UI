@@ -1,0 +1,23 @@
+# Render 배포 설정(Blueprint). Render에서 New > Blueprint 로 이 저장소를 고르면 아래 설정으로 만들어집니다.
+# API 키는 여기에 적지 않습니다. 배포 화면에서 직접 입력하세요(sync: false).
+services:
+  - type: web
+    name: spec-terminal
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GEMINI_EMBED_MODEL
+        value: gemini-embedding-001
+      - key: REEFAPI_KEY
+        sync: false
