@@ -723,7 +723,7 @@ else {
 }
 mic.onclick = () => {
   speechSynthesis.cancel(); if (mic.classList.contains('rec')) { rec.stop(); return; }
-  txt.value = ''; mic.classList.add('rec'); hint.textContent = '듣고 있어요…'; try { rec.start(); } catch (e) { mic.classList.remove('rec'); }
+  txt.value = ''; mic.classList.add('rec'); hint.textContent = ''; try { rec.start(); } catch (e) { mic.classList.remove('rec'); }
 };
 let ttsOn = true;
 try { ttsOn = localStorage.getItem('tts.v1') !== 'off'; } catch (e) { /* 저장 못 해도 기본값(켜짐) */ }
