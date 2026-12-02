@@ -1,0 +1,679 @@
+import json, os, sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from fastapi.testclient import TestClient
+import main, screens as S
+from compat import check_build, status_of, total, part_status_in
+
+ok_build = {"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "ssd": "nvme-500", "psu": "psu-450", "case": "case-matx"}
+
+
+def test_compat_ok():
+    assert status_of(ok_build) == "ok"
+
+
+def test_compat_errors():
+    b = dict(ok_build, mb="b550m")                       # 소켓 + 메모리 불일치
+    msgs = " ".join(i["msg"] for i in check_build(b))
+    assert "소켓" in msgs and "DDR" in msgs
+    assert status_of(dict(ok_build, cpu="r7-7800x3d")) == "error"          # 내장그래픽 없음
+    assert status_of(dict(ok_build, gpu="rtx4080s")) == "error"            # 파워 부족/케이스 길이
+    assert any("케이스" in i["msg"] for i in check_build(dict(ok_build, mb="b650-atx")))  # ATX 보드 ↔ mATX 케이스
+    assert part_status_in(ok_build, "ram", "ddr4-16") == "error"
+
+
+def test_total():
+    assert total(ok_build) == 260000 + 160000 + 70000 + 70000 + 60000 + 60000
+
+
+def valid_stream(msgs):
+    assert msgs[0]["createSurface"]["surfaceId"] == msgs[1]["updateComponents"]["surfaceId"]
+    comps = msgs[1]["updateComponents"]["components"]
+    ids = [c["id"] for c in comps]
+    assert len(ids) == len(set(ids)) and "root" in ids
+    for c in comps:                                                         # 모든 id 참조가 존재
+        refs = list(c.get("children", [])) + ([c["child"]] if "child" in c else [])
+        assert all(r in ids for r in refs), c
+    assert all(m["version"] == "1.0" for m in msgs)
+
+
+def test_surfaces_valid():
+    for msgs in [S.welcome(), S.ask_usage({}), S.ask_budget({}), S.build_view(ok_build, {"budget_man": 100}),
+                 S.part_options(ok_build, "ram"), S.no_result({}, "x"), S.error_view("e", "r")]:
+        valid_stream(msgs)
+
+
+def test_build_can_be_disabled():
+    os.environ["ENABLE_BUILD"] = "0"
+    c = TestClient(main.app)
+    d = c.get("/api/welcome").json()
+    assert d["state"]["profile"]["mode"] == "laptop"
+    assert "PC 조립 견적" not in json.dumps(d["messages"], ensure_ascii=False).replace("PC 조립 견적은 다음", "")
+    r = c.post("/api/chat", json={"action": {"name": "set_mode", "context": {"mode": "build"}}, "state": d["state"]}).json()
+    assert r["state"]["profile"]["mode"] == "laptop"
+    os.environ.pop("ENABLE_BUILD", None)
+
+
+def test_actions_without_llm():
+    os.environ["ENABLE_BUILD"] = "1"
+    c = TestClient(main.app)
+    d = c.get("/api/welcome").json(); st = d["state"]; valid_stream(d["messages"])
+    r = c.post("/api/chat", json={"action": {"name": "set_mode", "context": {"mode": "build"}}, "state": st}).json()
+    assert r["state"]["profile"]["mode"] == "build"
+    st = r["state"]; st["build"] = dict(ok_build)
+    r = c.post("/api/chat", json={"action": {"name": "pick_part", "context": {"category": "ram", "id": "ddr5-32"}}, "state": st}).json()
+    assert r["state"]["build"]["ram"] == "ddr5-32"; valid_stream(r["messages"])
+    r = c.post("/api/chat", json={"action": {"name": "pick_part", "context": {"category": "gpu", "id": "ddr5-32"}}, "state": st}).json()
+    assert "gpu" not in r["state"]["build"]                                 # 카테고리 불일치 거부
+    r = c.post("/api/chat", json={"action": {"name": "finalize"}, "state": st}).json()
+    assert "PriceSummary" in json.dumps(r["messages"])
+    r = c.post("/api/chat", json={"action": {"name": "set_budget", "context": {"budget": "abc"}}, "state": st}).json()
+    assert "BudgetInput" in json.dumps(r["messages"])                            # 잘못된 값 방어
+    r = c.post("/api/chat", json={"action": {"name": "pick_laptop", "context": {"id": "lg-gram-16"}}, "state": st}).json()
+    assert "견적서" in json.dumps(r["messages"], ensure_ascii=False)
+    os.environ.pop("ENABLE_BUILD", None)
+
+
+def test_guide_content_complete():
+    from rag import GUIDE, GUIDE_BY_ID
+    assert {"overview", "cpu", "gpu", "ram", "ssd", "display", "battery", "os"} <= set(GUIDE_BY_ID)
+    for g in GUIDE:   # 모든 주제에: 역할, 서로의 영향, 구매 판단이 있어야 한다
+        assert g["one_line"] and g["role"] and g["buying"] and len(g["affects"]) >= 3, g["id"]
+
+
+def test_guide_screens_and_actions():
+    from rag import GUIDE
+    valid_stream(S.guide_menu())
+    for g in GUIDE:
+        valid_stream(S.guide_topic(g))
+    c = TestClient(main.app)
+    st = c.get("/api/welcome").json()["state"]
+    r = c.post("/api/chat", json={"action": {"name": "guide_menu"}, "state": st}).json()
+    assert "show_guide" in json.dumps(r["messages"])
+    r = c.post("/api/chat", json={"action": {"name": "show_guide", "context": {"topic": "ram"}}, "state": st}).json()
+    assert "GuideCard" in json.dumps(r["messages"]) and "메모리" in json.dumps(r["messages"], ensure_ascii=False)
+    r = c.post("/api/chat", json={"action": {"name": "show_guide", "context": {"topic": "nope"}}, "state": st}).json()
+    assert "GuideCard" not in json.dumps(r["messages"])                      # 없는 주제 방어
+
+
+def test_spec_rows_match_usage():
+    from rag import LAPTOP_BY_ID
+    gram = LAPTOP_BY_ID["lg-gram-16"]          # 내장그래픽 초경량
+    tone = {r["label"]: r["tone"] for r in S.spec_rows(gram, {"usage": ["영상편집"]})}
+    assert tone["그래픽"] == "warn" and tone["무게"] == "good"            # 영상편집이면 내장그래픽 경고
+    tone = {r["label"]: r["tone"] for r in S.spec_rows(gram, {"usage": ["사무/인강"]})}
+    assert tone["그래픽"] == "good"
+    tuf = LAPTOP_BY_ID["asus-tuf-a15"]         # 무거운 게이밍
+    tone = {r["label"]: r["tone"] for r in S.spec_rows(tuf, {"usage": ["대학생"]})}
+    assert tone["무게"] == "warn" and tone["배터리"] == "warn"
+    for l in LAPTOP_BY_ID.values():            # 모든 노트북에서 오류 없이 7개 항목 생성
+        assert len(S.spec_rows(l, {"usage": ["게임"]})) == 7
+
+
+def test_fit_score_follows_usage():
+    from rag import LAPTOP_BY_ID
+    gram, tuf = LAPTOP_BY_ID["lg-gram-16"], LAPTOP_BY_ID["asus-tuf-a15"]
+    campus = {"usage": ["대학생"]}
+    assert S.fit(gram, campus)["score"] > S.fit(tuf, campus)["score"]       # 가벼운 노트북이 대학생에게 유리
+    gaming = {"usage": ["게임"]}
+    assert S.fit(tuf, gaming)["score"] > S.fit(gram, gaming)["score"]       # 게임은 그래픽이 있는 쪽이 유리
+    for l in LAPTOP_BY_ID.values():                                          # 모든 노트북·용도에서 범위/형식 보장
+        for u in S.USAGES:
+            f = S.fit(l, {"usage": [u]})
+            assert 0 <= f["score"] <= 100 and len(f["rows"]) == 7
+            assert all(1 <= r["level"] <= 5 and 1 <= r["need"] <= 5 and r["status"] in ("enough", "almost", "short", "over") for r in f["rows"])
+    f = S.fit(gram, {"usage": ["영상편집"]})
+    assert "그래픽 부족" in f["weaknesses"] and f["score"] <= 70 and "잘 맞아요" not in f["verdict"]   # 핵심 부족 시 상한
+    pro17 = S.fit(LAPTOP_BY_ID["lg-gram-pro-17"], {"usage": ["영상편집"]})
+    assert "입문용" in next(r["plain"] for r in pro17["rows"] if r["label"] == "그래픽")            # 판정과 문장이 모순되지 않음
+    assert "무게 충분" in S.fit(gram, campus)["strengths"]
+
+
+def test_recommend_sorted_by_fit_with_gauges():
+    from rag import LAPTOP_BY_ID
+    prof = {"usage": ["대학생"]}
+    msgs = S.recommend([(LAPTOP_BY_ID["asus-tuf-a15"], "r", 0.5), (LAPTOP_BY_ID["lg-gram-16"], "r", 0.4)], prof)
+    valid_stream(msgs)
+    comps = msgs[1]["updateComponents"]["components"]
+    cards = [c for c in comps if c["component"] == "LaptopCard"]
+    assert cards[0]["variant"] == "featured" and "그램" in cards[0]["name"]   # 점수 높은 쪽이 먼저
+    assert cards[0]["fit"]["score"] >= cards[1]["fit"]["score"]
+    table = next(c for c in comps if c["component"] == "CompareTable")
+    assert table["rows"][0]["label"] == "내 용도 적합도"
+
+
+def test_recommend_has_spec_explain():
+    from rag import LAPTOP_BY_ID
+    msgs = S.recommend([(LAPTOP_BY_ID["lg-gram-16"], "r", 0.5), (LAPTOP_BY_ID["asus-tuf-a15"], "r", 0.4)], {"usage": ["게임"]})
+    valid_stream(msgs)
+    assert json.dumps(msgs, ensure_ascii=False).count("SpecExplain") == 2
+
+
+def test_conditions_are_one_card():
+    msgs = S.ask_conditions({})
+    valid_stream(msgs)
+    comps = msgs[1]["updateComponents"]["components"]
+    root = next(c for c in comps if c["id"] == "root")
+    cards = [c for c in comps if c["component"] == "Card"]
+    kinds = [c["component"] for c in comps]
+    assert len(cards) == 1 and root["children"] == [cards[0]["id"]]          # 화면에는 카드 하나뿐
+    assert kinds.count("ChoicePicker") == 3 and kinds.count("BudgetInput") == 1 and kinds.count("Button") == 1   # 용도·선호·'내 설정으로 저장'
+    assert sum(1 for c in comps if c["component"] == "ChoicePicker" and c["options"][0]["value"] == "save") == 1
+
+
+def test_set_conditions_action():
+    st = main.new_state()
+    out, msg = main.handle_action(main.ChatReq(action={"name": "set_conditions", "context": {
+        "usage": ["대학생", "엉뚱한값"], "budget": 200, "pref": ["가벼운 게 중요해요"]}}), st)
+    assert out is None and "대학생" in msg and "200만 원" in msg and "엉뚱한값" not in msg
+    assert st["profile"]["budget_man"] == 200 and st["profile"]["prefs"] == "가벼운 무게 중시"
+    out, _ = main.handle_action(main.ChatReq(action={"name": "set_conditions", "context": {"usage": [], "budget": 100}}), main.new_state())
+    assert out is not None and "InfoAlert" in json.dumps(out["messages"])     # 용도 없으면 다시 묻기
+
+
+def test_budget_input_range():
+    comps = S.ask_conditions({})[1]["updateComponents"]["components"]
+    b = next(c for c in comps if c["component"] == "BudgetInput")
+    assert (b["min"], b["max"], b["unit"]) == (50, 600, "만원")
+    from rag import LAPTOPS
+    assert max(l["price_krw"] for l in LAPTOPS) <= b["max"] * 10000        # 가장 비싼 샘플도 범위 안
+
+
+def _without_ai(fn):
+    """AI 호출이 모두 실패(한도 소진 등)하는 상황을 흉내 낸다. 네트워크 호출 없음."""
+    saved = (main.client, main.call_llm, main.laptop_rag.emb, main.guide_rag.emb)
+    main.client = object()
+    main.laptop_rag.emb = main.guide_rag.emb = None          # 키워드 검색으로 대체
+
+    def boom(*a, **k):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED")
+    main.call_llm = boom
+    try:
+        return fn(TestClient(main.app))
+    finally:
+        main.client, main.call_llm, main.laptop_rag.emb, main.guide_rag.emb = saved
+
+
+def test_fallback_when_ai_unavailable():
+    st = main.new_state()
+    st["profile"].update(usage=["대학생"], budget_man=150)
+    r = _without_ai(lambda c: c.post("/api/chat", json={"message": "가벼운 노트북 추천해줘", "state": st}).json())
+    cards = [x for m in r["messages"] if "updateComponents" in m for x in m["updateComponents"]["components"] if x["component"] == "LaptopCard"]
+    assert 1 <= len(cards) <= 3 and "간단 모드" in r["speech"]                        # AI 없이도 추천이 나온다
+    assert all(x["price"] <= 150 * 10000 * 1.1 for x in cards)                          # 예산 지킴
+    assert [x["fit"]["score"] for x in cards] == sorted((x["fit"]["score"] for x in cards), reverse=True)
+    r = _without_ai(lambda c: c.post("/api/chat", json={"message": "램이 뭐예요?", "state": main.new_state()}).json())
+    assert "GuideCard" in json.dumps(r["messages"]) and "메모리" in json.dumps(r["messages"], ensure_ascii=False)
+    r = _without_ai(lambda c: c.post("/api/chat", json={"message": "안녕하세요", "state": main.new_state()}).json())
+    assert "set_mode" in json.dumps(r["messages"])                                       # 모드도 모르면 시작 화면
+
+
+def test_apply_quick_overrides_stale_profile():
+    st = main.new_state()
+    st["profile"].update(usage=["대학생", "휴대성"], budget_man=150, prefs="가벼운 무게 중시")
+    main.apply_quick(st, "영상편집 하는데 300만원 정도로 추천해줘")
+    p = st["profile"]
+    assert p["usage"] == ["영상편집"] and p["budget_man"] == 300 and p["prefs"] is None     # 새 말이 우선, 이전 선호 초기화
+    main.apply_quick(st, "더 가벼운 걸로 보여줘")
+    assert st["profile"]["prefs"] == "가벼운 무게 중시" and st["profile"]["usage"] == ["영상편집"]
+    main.apply_quick(st, "안녕하세요")
+    assert st["profile"]["budget_man"] == 300                                              # 말하지 않은 값은 유지
+
+
+def test_fallback_free_text_without_ai():
+    r = _without_ai(lambda c: c.post("/api/chat", json={"message": "영상편집용으로 300만원 안쪽 노트북 보여줘", "state": main.new_state()}).json())
+    cards = [x for m in r["messages"] if "updateComponents" in m for x in m["updateComponents"]["components"] if x["component"] == "LaptopCard"]
+    assert cards and all(x["price"] <= 300 * 10000 * 1.1 for x in cards)                    # 한 문장만으로도 AI 없이 추천
+    assert cards[0]["fit"]["score"] >= cards[-1]["fit"]["score"]
+
+
+def test_guess_topic():
+    assert main.guess_topic("그래픽이 뭐예요?") == "gpu" and main.guess_topic("SSD 설명해줘") == "ssd"
+    assert main.guess_topic("램 32GB 노트북 추천해줘") is None                            # 질문이 아니면 가이드로 새지 않음
+
+
+def test_model_fallback_order():
+    assert main.MODELS[0] == main.MODEL and len(main.MODELS) >= 2 and len(set(main.MODELS)) == len(main.MODELS)
+
+
+class _FakeResp:
+    def __init__(self, text):
+        self.text, self.candidates = text, []
+
+
+def _fake_gen(text, calls):
+    def g(contents, cfg, parse=lambda r: r):
+        calls.append(1)
+        return parse(_FakeResp(text))
+    return g
+
+
+def test_mypc_rules():
+    import mypc
+    assert mypc.gpu_rule("GTX 1060 6GB") == (1, 6, False)
+    assert mypc.gpu_rule("RTX 4070 Super")[0] == 4 and mypc.gpu_rule("rtx 3060")[0] == 3
+    assert mypc.gpu_rule("RX 7800 XT")[2] is True and mypc.gpu_rule("인텔 내장그래픽")[0] == 0
+    assert mypc.gpu_rule("몰라요") is None
+    assert mypc.cpu_rule("i5-8400") == 2 and mypc.cpu_rule("Ryzen 5 5600X") == 3 and mypc.cpu_rule("i7-13700K") == 5
+    assert mypc.cpu_rule("Core Ultra 7 155H") == 4 and mypc.cpu_rule("이상한이름") is None
+    m = mypc.parse_my_pc("", "", None)                                        # 비워도 가정하고 안내
+    assert m["cpu"] == 3 and m["gpu"] == 0 and len(m["notes"]) == 2
+
+
+def test_gamelookup_validation_and_cache():
+    import pathlib
+    import tempfile
+
+    import gamelookup as gl
+    import rag
+    tmp_path = pathlib.Path(tempfile.mkdtemp())
+    bad = {"found": True, "name": "테스트게임", "kind": "weird", "min": {"cpu": 9, "gpu": -3, "ram": 999, "vram": "x"},
+           "rec": {"cpu": 1, "gpu": 0, "ram": 4, "vram": 0}}
+    g = gl.build_game("테스트게임", bad, [{"title": "a", "url": "http://x"}, {"title": "b", "url": "https://store.example/x"}], True)
+    assert g["kind"] == "game" and g["min"]["cpu"] == 5 and g["min"]["gpu"] == 0 and g["min"]["ram"] == 128   # 범위로 맞춤
+    assert all(g["rec"][k] >= g["min"][k] for k in g["min"])                                                   # 권장 >= 최소
+    assert [s["url"] for s in g["sources"]] == ["https://store.example/x"]                                     # https 출처만
+    named = gl.build_game("부품명게임", {"found": True, "name": "부품명게임", "min": {"cpu": 1, "gpu": 5, "ram": 16, "vram": 2},
+                                       "rec": {"cpu": 5, "gpu": 5, "ram": 16, "vram": 2},
+                                       "min_parts": {"cpu": "Core i5-10600", "gpu": "GTX 1060 6GB"},
+                                       "rec_parts": {"cpu": "Ryzen 5 7600X", "gpu": "RTX 4060 8GB"}}, [], False)
+    assert named["min"]["gpu"] == 1 and named["min"]["vram"] == 6 and named["min"]["cpu"] == 3      # AI 수준(5)보다 서버 규칙표가 우선
+    assert named["rec"]["gpu"] == 3 and named["rec"]["cpu"] == 4 and named["rec"]["vram"] == 8      # RTX 4060 = 3단계
+    assert gl.build_game("x", {"found": False}, [], False) is None and gl.build_game("x", "쓰레기", [], False) is None
+    saved = gl.GAMES_CACHE
+    gl.GAMES_CACHE = tmp_path / "c.json"
+    calls = []
+    try:
+        text = json.dumps({"found": True, "name": "몬스터 헌터 와일즈", "kind": "game", "min": {"cpu": 3, "gpu": 3, "ram": 16, "vram": 8},
+                           "rec": {"cpu": 4, "gpu": 4, "ram": 16, "vram": 12}, "raw_min": "GTX 1660", "raw_rec": "RTX 4060", "note": "n"}, ensure_ascii=False)
+        st, game = gl.lookup("몬스터 헌터 와일즈", _fake_gen(text, calls))
+        assert st == "ai" and game["source"] == "ai" and game["id"] in rag.GAME_BY_ID and calls == [1]
+        st2, g2 = gl.lookup("몬스터헌터와일즈", _fake_gen(text, calls))             # 두 번째는 저장된 걸 쓴다(AI 호출 없음)
+        assert st2 == "ai" and g2["id"] == game["id"] and calls == [1]
+        assert gl.lookup("롤", _fake_gen("x", calls))[0] == "known" and calls == [1]    # DB에 있으면 AI 호출 안 함
+        assert gl.lookup("아무게임", _fake_gen('{"found": false}', calls))[0] == "notfound"
+        assert gl.lookup("아무게임2", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("429")))[0] == "error"
+        assert gl.lookup("a", _fake_gen("x", calls))[0] == "invalid"
+    finally:
+        gl.GAMES_CACHE = saved
+        rag.GAME_BY_ID.pop(game["id"], None)
+        rag.GAMES[:] = [x for x in rag.GAMES if x["id"] != game["id"]]
+
+
+def test_run_guide_mine_vs_recommended():
+    import mypc
+    import pcfit
+    mine = mypc.parse_my_pc("i5-8400", "GTX 1060 6GB", 16)                   # 낡은 PC
+    build, ok = pcfit.suggest_build(["lol", "cyberpunk"], 200 * 10000)
+    rows = pcfit.evaluate_all(build, ["lol", "cyberpunk"], mine)
+    by = {r["name"]: r for r in rows}
+    assert by["리그 오브 레전드"]["mine"]["status"] == "rec"                     # 가벼운 게임은 내 PC로도 쾌적
+    assert by["사이버펑크 2077"]["mine"]["status"] == "low" and by["사이버펑크 2077"]["status"] in ("rec", "min")
+    plan = pcfit.upgrade_plan(mine, ["cyberpunk"])
+    assert any("그래픽카드" in h for h in plan["hints"]) and plan["est_krw"]
+
+
+def test_set_build_conditions_with_my_pc_and_save_signal():
+    st = main.new_state()
+    ctx = {"games": ["lol", "valorant"], "ai": [], "extra": [], "budget": 100, "cpu": "i5-8400", "gpu": "GTX 1060 6GB", "ram": ["16"]}
+    r = TestClient(main.app).post("/api/chat", json={"action": {"name": "set_build_conditions", "context": ctx}, "state": st}).json()
+    msgs = json.dumps(r["messages"], ensure_ascii=False)
+    assert "RunGuide" in msgs and '"mine"' in msgs and "CompareTable" in msgs          # 내 PC와 나란히 비교
+    assert r["save_my_pc"]["cpu"] == 2 and r["state"]["profile"]["my_pc"]["gpu"] == 1   # 브라우저가 저장할 값
+    valid_stream(r["messages"])
+    r2 = TestClient(main.app).post("/api/chat", json={"action": {"name": "check_my_pc", "context": ctx}, "state": main.new_state()}).json()
+    assert "내 PC 진단" in json.dumps(r2["messages"], ensure_ascii=False)
+    valid_stream(r2["messages"])
+    nopc = {"games": ["lol"], "ai": [], "extra": [], "budget": 100, "cpu": "", "gpu": "", "ram": ["16"]}
+    r3 = TestClient(main.app).post("/api/chat", json={"action": {"name": "check_my_pc", "context": nopc}, "state": main.new_state()}).json()
+    assert "내 컴퓨터" in json.dumps(r3["messages"], ensure_ascii=False) and "save_my_pc" not in r3   # 사양이 없으면 입력 요청
+    r4 = TestClient(main.app).post("/api/chat", json={"action": {"name": "set_build_conditions", "context": dict(nopc, games=[])}, "state": main.new_state()}).json()
+    assert "TagInput" in json.dumps(r4["messages"])                                    # 게임이 없으면 다시 입력 카드
+
+
+def test_purchase_saves_my_pc_for_build_and_laptop():
+    c = TestClient(main.app)
+    st = main.new_state()
+    ctx = {"games": ["lol"], "ai": [], "extra": [], "budget": 100, "cpu": "", "gpu": "", "ram": ["16"]}
+    r = c.post("/api/chat", json={"action": {"name": "set_build_conditions", "context": ctx}, "state": st}).json()
+    assert "save_my_pc" not in r                                                        # 구매 전에는 저장하지 않는다
+    r = c.post("/api/chat", json={"action": {"name": "finalize"}, "state": r["state"]}).json()
+    assert "mark_purchased" in json.dumps(r["messages"])
+    r = c.post("/api/chat", json={"action": {"name": "mark_purchased"}, "state": r["state"]}).json()
+    my = r["save_my_pc"]
+    assert my["kind"] == "pc" and my["ram"] >= 8 and "내 컴퓨터로 저장" in json.dumps(r["messages"], ensure_ascii=False)
+    assert r["state"]["profile"]["my_pc"]["cpu_text"] == my["cpu_text"]
+    assert {p["label"] for p in my["parts"]} >= {"CPU", "메인보드", "저장장치", "파워", "케이스"}   # 한글 부품명
+    r = c.post("/api/chat", json={"action": {"name": "pick_laptop", "context": {"id": "lg-gram-16"}}, "state": main.new_state()}).json()
+    r2 = c.post("/api/chat", json={"message": "방금 그 노트북 샀어", "state": r["state"]}).json()   # 말로 "샀어"
+    assert r2["save_my_pc"]["kind"] == "laptop" and "그램" in r2["save_my_pc"]["name"]
+    r3 = c.post("/api/chat", json={"action": {"name": "mark_purchased"}, "state": main.new_state()}).json()
+    assert "save_my_pc" not in r3                                                       # 견적이 없으면 저장 안 함
+    r4 = c.post("/api/chat", json={"action": {"name": "clear_my_pc"}, "state": r2["state"]}).json()
+    assert r4["clear_my_pc"] is True and r4["state"]["profile"]["my_pc"] is None
+
+
+def test_restart_keeps_saved_my_pc():
+    st = main.new_state()
+    st["profile"]["my_pc"] = {"name": "내 컴퓨터", "cpu": 3, "gpu": 2, "ram": 16, "vram": 6}
+    r = TestClient(main.app).post("/api/chat", json={"action": {"name": "restart"}, "state": st}).json()
+    assert r["state"]["profile"]["my_pc"]["cpu"] == 3 and r["state"]["profile"]["titles"] == []     # 선택은 초기화, 내 컴퓨터는 유지
+
+
+def test_settings_screen_and_actions():
+    import screens
+    st0 = main.new_state()
+    v = screens.settings_view(st0["profile"]); valid_stream(v)
+    assert "save_settings" in json.dumps(v) and "clear_settings" in json.dumps(v)
+    c = TestClient(main.app)
+    ctx = {"games": ["lol", "cyberpunk", "sd", "없는게임", 7], "extra": [], "webai": ["ChatGPT", "Claude", "x" * 50, "a\x01b"],
+           "webextra": ["내가 쓰는 AI"], "localai": ["sd", "lol", "엉뚱"], "budget": 9999, "pref": ["가벼운 게 중요해요"]}
+    r = c.post("/api/chat", json={"action": {"name": "save_settings", "context": ctx}, "state": st0}).json()
+    s = r["save_settings"]
+    assert [g["id"] for g in s["games"]] == ["lol", "cyberpunk"]                       # 게임만, 모르는 값·AI 항목은 버림
+    assert s["local_ai"] == ["sd"] and s["budget_man"] == 2000 and s["pref"] == "가벼운 게 중요해요"      # 예산은 범위로 맞춤
+    assert "ChatGPT" in s["web_ai"] and "내가 쓰는 AI" in s["web_ai"] and all(len(w) <= 20 and "\x01" not in w for w in s["web_ai"])
+    assert r["state"]["profile"]["settings"] == s
+    valid_stream(r["messages"])
+    r2 = c.post("/api/chat", json={"action": {"name": "show_settings"}, "state": r["state"]}).json()
+    assert "리그 오브 레전드" in json.dumps(r2["messages"], ensure_ascii=False)         # 저장된 값이 칩으로 미리 선택돼 보인다
+    data = r2["messages"][2]["updateDataModel"]["value"]
+    assert data["games"] == ["lol", "cyberpunk"] and data["localai"] == ["sd"] and data["pref"] == ["가벼운 게 중요해요"]
+    r3 = c.post("/api/chat", json={"action": {"name": "clear_settings"}, "state": r2["state"]}).json()
+    assert r3["clear_settings"] is True and r3["state"]["profile"]["settings"] is None
+
+
+def test_settings_prefill_cards_and_save_from_cards():
+    import screens
+    prof = {"settings": {"games": [{"id": "lol", "name": "리그 오브 레전드"}], "local_ai": ["sd"], "budget_man": 220, "pref": "배터리가 중요해요"}}
+    pc = screens.ask_build_conditions(prof)[2]["updateDataModel"]["value"]
+    assert pc["games"] == ["lol"] and pc["ai"] == ["sd"] and pc["budget"] == 220          # PC 카드가 미리 채워짐
+    lp = screens.ask_conditions(prof)[2]["updateDataModel"]["value"]
+    assert lp["budget"] == 220 and lp["pref"] == ["배터리가 중요해요"]                       # 노트북 카드도
+    prof2 = {"settings": prof["settings"], "titles": ["valorant"], "budget_man": 100}      # 이번 대화에서 말한 값이 우선
+    assert screens.ask_build_conditions(prof2)[2]["updateDataModel"]["value"]["games"] == ["valorant"]
+    c = TestClient(main.app)
+    st = main.new_state()
+    ctx = {"games": ["valorant"], "ai": [], "extra": [], "budget": 130, "cpu": "", "gpu": "", "ram": ["16"], "save": ["save"]}
+    r = c.post("/api/chat", json={"action": {"name": "set_build_conditions", "context": ctx}, "state": st}).json()
+    assert r["save_settings"]["games"][0]["id"] == "valorant" and r["save_settings"]["budget_man"] == 130   # 카드에서 바로 저장
+    st2 = main.new_state()
+    r = c.post("/api/chat", json={"action": {"name": "set_build_conditions", "context": dict(ctx, save=[])}, "state": st2}).json()
+    assert "save_settings" not in r                                                         # 선택하지 않으면 저장 안 함
+    out, msg = main.handle_action(main.ChatReq(action={"name": "set_conditions", "context": {"usage": ["대학생"], "budget": 180, "pref": ["가벼운 게 중요해요"], "save": ["save"]}}), (s3 := main.new_state()))
+    assert s3["profile"]["settings"]["budget_man"] == 180 and s3["profile"]["settings"]["pref"] == "가벼운 게 중요해요"
+
+
+def test_settings_survive_restart_and_reach_ai_note():
+    st = main.new_state()
+    st["profile"]["settings"] = {"games": [{"id": "lol", "name": "리그 오브 레전드"}], "web_ai": ["ChatGPT"], "local_ai": ["sd"], "budget_man": 150, "pref": None}
+    r = TestClient(main.app).post("/api/chat", json={"action": {"name": "restart"}, "state": st}).json()
+    assert r["state"]["profile"]["settings"]["web_ai"] == ["ChatGPT"]
+    note = main.settings_note(st["profile"])
+    assert "리그 오브 레전드" in note and "ChatGPT" in note and "Stable Diffusion" in note and main.settings_note({}) == ""
+
+
+def test_wizard_options_follow_compatibility():
+    import wizard
+    from compat import CATS, check_build
+    prof = {"titles": ["cyberpunk"], "budget_man": 300}
+    o0 = wizard.options({}, "cpu", prof, 0)
+    assert not any(x["disabled"] for x in o0)                                  # 첫 단계는 전부 고를 수 있다(내장그래픽 경고로 막지 않음)
+    mb = wizard.options({"cpu": "r5-7600"}, "mb", prof, 1)
+    dis = {x["id"]: x for x in mb if x["disabled"]}
+    assert "b550m" in dis and "소켓" in dis["b550m"]["notes"][0][1]            # AM4 보드는 AM5 CPU와 안 맞고 이유가 나온다
+    assert [x["disabled"] for x in mb] == sorted(x["disabled"] for x in mb)    # 고를 수 있는 것이 먼저
+    ram = wizard.options({"cpu": "r5-7600", "mb": "b650m"}, "ram", prof, 2)
+    assert {x["id"] for x in ram if x["disabled"]} == {"ddr4-16", "ddr4-32"}   # DDR5 보드에는 DDR4 메모리 불가
+    b = {"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16"}
+    g = wizard.options(b, "gpu", prof, 3)
+    assert any(x["id"] == wizard.GPU_NONE for x in g)                          # 내장그래픽 CPU면 '그래픽카드 없이' 선택지
+    assert not any(x["id"] == wizard.GPU_NONE for x in wizard.options({"cpu": "r7-7800x3d", "mb": "b650m", "ram": "ddr5-16"}, "gpu", prof, 3))
+    fit = {x["id"]: x for x in g}
+    assert any("쾌적" in t for _, t in fit["rx7800xt"]["notes"]) and any("부족" in t for _, t in fit["rtx3050"]["notes"])   # 게임 영향 표시
+    assert fit["rx7800xt"]["tag"] == "추천" or any(x["tag"] == "추천" for x in g)
+    full = dict(b, gpu="rtx4080s", ssd="nvme-1t")
+    psu = {x["id"]: x for x in wizard.options(full, "psu", prof, 5)}
+    assert psu["psu-450"]["disabled"] and "파워" in psu["psu-450"]["notes"][0][1]
+    case = {x["id"]: x for x in wizard.options(dict(full, psu="psu-850"), "case", prof, 6)}
+    assert case["case-compact"]["disabled"] and "길이" in case["case-compact"]["notes"][0][1]   # 큰 그래픽카드는 작은 케이스에 안 들어감
+    assert not case["case-atx"]["disabled"]
+    tiny = wizard.options({}, "cpu", {"titles": [], "budget_man": 50}, 0)
+    assert any(any("예산" in t for _, t in x["notes"]) for x in tiny)          # 예산이 빠듯하면 안내
+
+
+def test_wizard_apply_and_auto_fill():
+    import wizard
+    from compat import CATS, check_build, missing
+    assert wizard.apply_choice({}, 0, "b650m")[1]                              # 단계에 안 맞는 부품(메인보드를 CPU 자리에)
+    assert wizard.apply_choice({}, 0, ["x"])[1] and wizard.apply_choice({}, 0, None)[1]       # 이상한 입력
+    assert wizard.apply_choice({"cpu": "r5-7600"}, 1, "b550m")[1]              # 호환 안 되는 선택은 거절
+    assert wizard.apply_choice({"cpu": "r7-7800x3d", "mb": "b650m", "ram": "ddr5-16"}, 3, wizard.GPU_NONE)[1]   # 내장그래픽 없는 CPU
+    b, err = wizard.apply_choice({"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16"}, 3, wizard.GPU_NONE)
+    assert err is None and "gpu" not in b
+    assert wizard.truncate({"cpu": "a", "mb": "b", "ram": "c"}, 1) == {"cpu": "a"}
+    for titles, budget in ((["cyberpunk", "eldenring"], 250), (["lol"], 80), ([], None)):
+        done, nxt, why = wizard.auto_fill({}, 0, {"titles": titles, "budget_man": budget})
+        assert nxt == len(CATS) and why is None and not missing(done)
+        assert not [i for i in check_build(done) if i["level"] == "error"]     # 자동으로 채워도 호환 문제 없음
+
+
+def test_wizard_flow_through_actions():
+    c = TestClient(main.app)
+    ctx = {"games": ["lol", "cyberpunk"], "ai": [], "extra": [], "budget": 200, "cpu": "", "gpu": "", "ram": ["16"]}
+    r = c.post("/api/chat", json={"action": {"name": "start_wizard", "context": ctx}, "state": main.new_state()}).json()
+    valid_stream(r["messages"])
+    assert "Stepper" in json.dumps(r["messages"]) and "1/7" in r["speech"] and "CPU" in r["speech"] and r["state"]["wizard"]["step"] == 0
+    st = r["state"]
+    for step in range(7):                                                      # 매 단계 첫 번째로 고를 수 있는 후보를 고른다
+        comps = [x for m in r["messages"] if "updateComponents" in m for x in m["updateComponents"]["components"] if x["component"] == "PartCard"]
+        pick = next(x for x in comps if not x["disabled"])
+        r = c.post("/api/chat", json={"action": {"name": "wizard_pick", "context": {"id": pick["action"]["event"]["context"]["id"]}}, "state": st}).json()
+        valid_stream(r["messages"]); st = r["state"]
+    assert st["wizard"] is None and set(st["build"]) >= {"cpu", "mb", "ram", "ssd", "psu", "case"}
+    assert "finalize" in json.dumps(r["messages"]) and "RunGuide" in json.dumps(r["messages"])        # 완성되면 견적 화면 + 실행 가이드
+    # 이전·다시 고르기
+    r = c.post("/api/chat", json={"action": {"name": "start_wizard", "context": ctx}, "state": main.new_state()}).json(); st = r["state"]
+    for pid in ("r5-7600", "b650m"):
+        r = c.post("/api/chat", json={"action": {"name": "wizard_pick", "context": {"id": pid}}, "state": st}).json(); st = r["state"]
+    assert st["wizard"]["step"] == 2 and set(st["build"]) == {"cpu", "mb"}
+    r = c.post("/api/chat", json={"action": {"name": "wizard_back"}, "state": st}).json(); st = r["state"]
+    assert st["wizard"]["step"] == 1 and set(st["build"]) == {"cpu"}            # 이전: 그 단계 선택을 지운다
+    r = c.post("/api/chat", json={"action": {"name": "wizard_goto", "context": {"step": 0}}, "state": st}).json(); st = r["state"]
+    assert st["wizard"]["step"] == 0 and st["build"] == {} and "다시 호환" in json.dumps(r["messages"], ensure_ascii=False)
+    r = c.post("/api/chat", json={"action": {"name": "wizard_goto", "context": {"step": 99}}, "state": st}).json()
+    assert r["state"]["wizard"]["step"] == 0                                    # 범위 밖 값은 현재 단계로
+    # 잘못된 선택은 거절하고 같은 단계 유지
+    r = c.post("/api/chat", json={"action": {"name": "wizard_pick", "context": {"id": "b550m"}}, "state": st}).json()
+    assert r["state"]["wizard"]["step"] == 0 and r["state"]["build"] == {}
+    # 나머지 추천으로 채우기
+    r = c.post("/api/chat", json={"action": {"name": "wizard_pick", "context": {"id": "r5-7600"}}, "state": st}).json(); st = r["state"]
+    r = c.post("/api/chat", json={"action": {"name": "wizard_auto"}, "state": st}).json()
+    assert r["state"]["wizard"] is None and len(r["state"]["build"]) >= 6 and "추천으로 채운" in json.dumps(r["messages"], ensure_ascii=False)
+    # 시작하지 않았는데 단계 동작
+    r = c.post("/api/chat", json={"action": {"name": "wizard_pick", "context": {"id": "r5-7600"}}, "state": main.new_state()}).json()
+    assert "시작해 주세요" in json.dumps(r["messages"], ensure_ascii=False)
+    # 게임을 안 골라도 시작할 수 있다
+    r = c.post("/api/chat", json={"action": {"name": "start_wizard", "context": dict(ctx, games=[])}, "state": main.new_state()}).json()
+    assert "호환 여부 위주" in json.dumps(r["messages"], ensure_ascii=False)
+
+
+def test_wizard_entry_points_and_restart():
+    import screens
+    cond = json.dumps(screens.ask_build_conditions({}))
+    assert "start_wizard" in cond                                               # 조건 카드의 '부품별로 직접 고르기'
+    bv = json.dumps(screens.build_view({"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "ssd": "nvme-1t", "psu": "psu-450", "case": "case-matx"}, {}), ensure_ascii=False)
+    assert "start_wizard" in bv and "부품별로 다시 고르기" in bv
+    st = main.new_state(); st["wizard"] = {"step": 3}
+    r = TestClient(main.app).post("/api/chat", json={"action": {"name": "restart"}, "state": st}).json()
+    assert r["state"]["wizard"] is None                                         # 처음으로 -> 진행 중이던 선택 초기화
+
+
+def test_case_images_only_on_case_cards():
+    import screens
+    from compat import CATS
+    from rag import PARTS
+    kinds = {p["id"] for p in PARTS if p["category"] == "case"}
+    assert kinds == {"case-itx", "case-compact", "case-matx", "case-atx"}        # 앱의 케이스 그림 목록과 같아야 한다
+    full = {"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "gpu": "rtx4060", "ssd": "nvme-1t", "psu": "psu-650"}
+
+    def imgs(msgs):
+        comps = [x for m in msgs if "updateComponents" in m for x in m["updateComponents"]["components"]]
+        return [(x["component"], x.get("category"), x["image"]) for x in comps if "image" in x]
+    w = imgs(screens.wizard_view(full, {"titles": ["lol"]}, CATS.index("case")))                        # 케이스 단계: 후보마다 그림
+    assert {i for _, _, i in w} == kinds and all(c == "PartCard" and cat == "케이스" for c, cat, _ in w)
+    assert imgs(screens.wizard_view({}, {}, 0)) == [] and imgs(screens.wizard_view(full, {}, CATS.index("gpu"))) == []   # 다른 부품엔 없다
+    pc = imgs(screens.part_options(full, "case"))
+    assert {i for _, _, i in pc} == kinds
+    assert imgs(screens.part_options(full, "gpu")) == []
+    bv = imgs(screens.build_view(dict(full, case="case-atx"), {}))
+    assert bv == [("PartCard", "케이스", "case-atx")]                                                  # 견적 화면엔 고른 케이스 하나만
+    for msgs in (screens.wizard_view(full, {}, CATS.index("case")), screens.part_options(full, "case")):
+        valid_stream(msgs)
+    allc = json.dumps([screens.build_view(dict(full, case="case-atx"), {"titles": ["lol"]})], ensure_ascii=False)
+    assert "PcPreview" not in allc and "완성" not in allc.replace("모든 부품을 골랐어요", "")           # 조립된 완성 PC 미리보기는 없다
+
+
+def test_home_uses_crt_components():
+    import screens
+    msgs = screens.welcome()
+    valid_stream(msgs)
+    comps = {c["id"]: c for c in msgs[1]["updateComponents"]["components"]}
+    chips = [c for c in comps.values() if c["component"] == "MenuChip"]
+    assert {c["tone"] for c in chips} == {"laptop", "pc", "guide", "mypc"}               # 홈 메뉴 칩 4색(역할별)
+    assert {c["action"]["event"]["name"] for c in chips} >= {"set_mode", "guide_menu", "show_my_pc"}
+    perf = next(c for c in comps.values() if c["component"] == "PerfPanel")
+    assert perf["note"] == "예시 데이터" and len(perf["fps"]) == 20                          # 예시임을 화면에 표시
+    assert perf["avg"] == round(sum(perf["fps"]) / 20) and [g["label"] for g in perf["gauges"]] == ["CPU", "GPU", "RAM"]
+    assert all(0 <= g["pct"] <= 100 for g in perf["gauges"])
+    assert next(c for c in comps.values() if c["component"] == "Heading")["variant"] == "question"
+
+
+def test_new_screens_valid():
+    p = {"titles": ["lol", "cyberpunk"], "budget_man": 150, "my_pc": {"name": "내 컴퓨터", "cpu_text": "i5-8400", "gpu_text": "GTX 1060", "ram": 16,
+                                                                   "cpu": 2, "gpu": 1, "vram": 6, "amd": False, "how": {"cpu": "규칙"}, "notes": []}}
+    for m in (S.ask_build_conditions(p), S.ask_build_conditions({}), S.my_pc_view(p, p["titles"]), S.my_pc_empty(), S.my_pc_show(p["my_pc"]), S.my_pc_saved(p["my_pc"])):
+        valid_stream(m)
+
+
+def test_free_text_pc_mode_without_ai():
+    st = main.new_state()
+    r = _without_ai(lambda c: c.post("/api/chat", json={"message": "롤이랑 배그 하는데 120만원으로 PC 맞춰줘", "state": st}).json())
+    msgs = json.dumps(r["messages"], ensure_ascii=False)
+    assert "RunGuide" in msgs and "리그 오브 레전드" in msgs and "배틀그라운드" in msgs     # AI 없이도 말만으로 PC 견적
+
+
+def _shop(items):
+    """쇼핑 API 응답을 흉내 낸다(검색어와 상관없이 같은 목록)."""
+    def get(url, headers):
+        get.calls.append((url, headers))
+        return json.dumps({"items": items}, ensure_ascii=False)
+    get.calls = []
+    return get
+
+
+def _item(title, price, mall="가게", link="https://shop.example/p"):
+    return {"title": title, "lprice": str(price), "mallName": mall, "link": link}
+
+
+def test_prices_parse_and_match(tmp=None):
+    import pathlib
+    import tempfile
+
+    import prices
+    prices._cache.clear()
+    prices.HISTORY = pathlib.Path(tempfile.mkdtemp()) / "h.json"
+    items = [_item("AMD <b>라이젠5</b> 7600 정품", 300000, "A몰"), _item("AMD 라이젠5 7600X 정품", 250000, "B몰"),
+             _item("AMD 라이젠5 7600 벌크", 280000, "C몰"), _item("AMD 라이젠5 7600 쿨러포함", 290000, "C몰"),   # 같은 몰 중복
+             _item("라이젠5 7600 케이블", 5000, "D몰"), _item("AMD 라이젠5 7600", 270000, "E몰", "http://insecure.example"),
+             {"title": "깨진 항목", "lprice": "abc"}, {"lprice": "1000"}]
+    r = prices.best_offers("r5-7600", _shop(items))
+    assert r["status"] == "ok"
+    mall = [o["mall"] for o in r["offers"]]
+    assert mall[0] == "C몰" and r["offers"][0]["price"] == 280000          # 7600X(다른 모델)·케이블(터무니없이 쌈)·http 링크는 제외
+    assert len(set(mall)) == len(mall) and all(o["link"].startswith("https://") for o in r["offers"])
+    gpu = [_item("RTX 4060 Ti 8GB", 600000, "A"), _item("지포스 RTX 4060 8GB 듀얼", 420000, "B"), _item("MSI RTX 4060 노트북", 100000, "C")]
+    assert prices.best_offers("rtx4060", _shop(gpu))["offers"][0]["price"] == 420000      # Ti·노트북 제외
+    assert prices.best_offers("case-atx", _shop(gpu))["status"] == "skipped"              # 케이스는 비교 제외
+    assert prices.best_offers("psu-650", _shop([_item("파워 650W 80PLUS GOLD", 90000)]))["status"] == "ok"
+    assert prices.best_offers("rtx4080s", _shop(gpu))["status"] == "nomatch"
+
+
+def test_prices_compare_build_cache_and_history():
+    import pathlib
+    import tempfile
+
+    import prices
+    prices._cache.clear()
+    prices.HISTORY = pathlib.Path(tempfile.mkdtemp()) / "h.json"
+    os.environ["NAVER_CLIENT_ID"], os.environ["NAVER_CLIENT_SECRET"] = "id-x", "secret-x"
+    get = _shop([_item("라이젠5 7600 정품", 300000, "A몰"), _item("B650M 메인보드 DDR5", 150000, "B몰")])
+    build = {"cpu": "r5-7600", "mb": "b650m", "case": "case-matx"}
+    res = prices.compare_build(build, get)
+    by = {r["category"]: r for r in res["rows"]}
+    assert res["count"] == 3 and res["found"] == 2 and res["total"] == 300000 + 150000
+    assert by["case"]["status"] == "skipped" and by["cpu"]["best"] == 300000
+    assert get.calls[0][1]["X-Naver-Client-Id"] == "id-x"                                  # 키는 서버가 헤더로만 보낸다
+    n = len(get.calls)
+    prices.compare_build(build, get)
+    assert len(get.calls) == n                                                              # 15분 캐시: 같은 검색은 다시 호출 안 함
+    prices._cache.clear()                                                                   # 가격이 내려가면 변동이 기록된다
+    res2 = prices.compare_build(build, _shop([_item("라이젠5 7600 정품", 270000, "A몰"), _item("B650M 메인보드 DDR5", 150000, "B몰")]))
+    cpu = next(r for r in res2["rows"] if r["category"] == "cpu")
+    assert cpu["trend"] == {"prev": 300000, "diff": -30000}
+    for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET"):
+        os.environ.pop(k, None)
+
+
+def test_price_actions_and_errors():
+    import pathlib
+    import tempfile
+
+    import prices
+    prices._cache.clear()
+    prices.HISTORY = pathlib.Path(tempfile.mkdtemp()) / "h.json"
+    c = TestClient(main.app)
+    build = {"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "ssd": "nvme-1t", "psu": "psu-450", "case": "case-matx"}
+    st = main.new_state(); st["build"] = build
+    for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET"):
+        os.environ.pop(k, None)
+    r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": st}).json()
+    assert "NAVER_CLIENT_ID" in json.dumps(r["messages"]) and "PriceCompare" not in json.dumps(r["messages"])   # 키 없으면 가격을 만들지 않는다
+    valid_stream(r["messages"])
+    r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": main.new_state()}).json()
+    assert "PriceCompare" not in json.dumps(r["messages"])                                                      # 구성이 없으면 비교 안 함
+    os.environ["NAVER_CLIENT_ID"], os.environ["NAVER_CLIENT_SECRET"] = "a", "b"
+    saved = prices._http_get
+    try:
+        prices._http_get = _shop([_item("라이젠5 7600 정품", 300000, "A몰"), _item("DDR5 16GB 8GBx2 데스크탑 메모리", 70000, "B몰")])
+        r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": st}).json()
+        msgs = json.dumps(r["messages"], ensure_ascii=False)
+        assert "PriceCompare" in msgs and "최저가" in r["speech"]
+        valid_stream(r["messages"])
+        prices._cache.clear()
+
+        def boom(url, headers):
+            raise prices.PriceError("쇼핑 API 하루 호출 한도를 넘었어요. 내일 다시 시도해 주세요.")
+        prices._http_get = boom
+        r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": st}).json()
+        assert "호출 한도" in json.dumps(r["messages"], ensure_ascii=False)                                     # 오류는 사용자 문구로
+    finally:
+        prices._http_get = saved
+        for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET"):
+            os.environ.pop(k, None)
+    b = S.build_view(build, {})                                                                                  # 구성 화면에 버튼이 있다
+    assert "price_compare" in json.dumps(b)
+
+
+def test_no_key_message():
+    saved, main.client = main.client, None          # 키가 없는 상황을 흉내 낸다 (네트워크 호출 없음)
+    try:
+        r = TestClient(main.app).post("/api/chat", json={"message": "안녕"}).json()
+    finally:
+        main.client = saved
+    assert "GEMINI_API_KEY" in json.dumps(r, ensure_ascii=False)
+
+
+if __name__ == "__main__":
+    for n, f in list(globals().items()):
+        if n.startswith("test_"):
+            f(); print("PASS", n)

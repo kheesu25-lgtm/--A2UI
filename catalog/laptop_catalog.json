@@ -1,0 +1,1091 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://laptop-quote.local/catalogs/laptop/v1/catalog.json",
+  "catalogId": "https://laptop-quote.local/catalogs/laptop/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "title": "Laptop Quote & PC Builder Catalog",
+  "description": "노트북 견적/PC 조립 도메인 커스텀 컴포넌트. 기본 카탈로그(Text, Button, Slider, ChoicePicker, Card, Column, Row, List, Divider)와 함께 사용.",
+  "instructions": "LaptopCard는 List 안에서만, featured는 한 화면에 하나. PriceSummary 합계는 서버 함수가 계산한 값만 사용. EvidenceCard는 Section 안에 둔다.",
+  "components": {
+    "Heading": {
+      "description": "화면 제목과 보조 설명",
+      "properties": {
+        "component": {
+          "const": "Heading"
+        },
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "variant": {
+          "enum": [
+            "default",
+            "section",
+            "question"
+          ],
+          "default": "default",
+          "description": "section = 한 묶음의 소제목, question = 핵심 질문(형광 그린)"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "LaptopCard": {
+      "description": "추천 노트북 카드. 스펙/가격은 서버가 데이터에서 채움.",
+      "properties": {
+        "component": {
+          "const": "LaptopCard"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "price": {
+          "type": "number"
+        },
+        "specs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "variant": {
+          "enum": [
+            "default",
+            "featured"
+          ]
+        },
+        "actionLabel": {
+          "type": "string"
+        },
+        "action": {
+          "type": "object"
+        },
+        "fit": {
+          "type": "object",
+          "description": "내 용도 적합도(서버 규칙 계산)",
+          "properties": {
+            "score": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "verdict": {
+              "type": "string"
+            },
+            "strengths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "weaknesses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "name",
+        "price",
+        "action"
+      ],
+      "additionalProperties": false,
+      "allowedParents": [
+        "List",
+        "Row"
+      ]
+    },
+    "PartCard": {
+      "description": "PC 부품 카드와 호환 상태. 조립 화면과 부품별 선택 화면에서 쓴다.",
+      "properties": {
+        "component": {
+          "const": "PartCard"
+        },
+        "id": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "price": {
+          "type": "number"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "warn",
+            "error"
+          ]
+        },
+        "actionLabel": {
+          "type": "string"
+        },
+        "action": {
+          "type": "object"
+        },
+        "tag": {
+          "type": "string",
+          "description": "추천 표시(부품별 선택). 있으면 강조 카드"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tone": {
+                "enum": [
+                  "ok",
+                  "warn",
+                  "error"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tone",
+              "text"
+            ]
+          },
+          "description": "게임 영향·예산·호환 이유 배지"
+        },
+        "disabled": {
+          "type": "boolean",
+          "description": "호환되지 않아 고를 수 없음(이유는 notes)"
+        },
+        "free": {
+          "type": "boolean",
+          "description": "0원도 가격으로 표시(그래픽카드 없이 등)"
+        },
+        "image": {
+          "enum": [
+            "case-itx",
+            "case-compact",
+            "case-matx",
+            "case-atx"
+          ],
+          "description": "케이스 종류별 모양 그림 id. 클라이언트가 정해진 그림을 그린다(서버가 마크업을 보내지 않음). 빈 케이스만 보여 주고 조립된 완성 PC 그림은 없다."
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "category",
+        "name",
+        "price",
+        "status",
+        "action"
+      ],
+      "additionalProperties": false,
+      "allowedParents": [
+        "List",
+        "Row"
+      ]
+    },
+    "CompareTable": {
+      "description": "후보 2~3개 비교표",
+      "properties": {
+        "component": {
+          "const": "CompareTable"
+        },
+        "id": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "label",
+              "values"
+            ]
+          }
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "PriceSummary": {
+      "description": "항목별 금액과 합계 요약",
+      "properties": {
+        "component": {
+          "const": "PriceSummary"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "amount"
+            ]
+          }
+        },
+        "total": {
+          "type": "number"
+        },
+        "currency": {
+          "enum": [
+            "KRW"
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "items",
+        "total",
+        "currency"
+      ],
+      "additionalProperties": false
+    },
+    "CompatBadge": {
+      "description": "호환성/상태 배지",
+      "properties": {
+        "component": {
+          "const": "CompatBadge"
+        },
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "warn",
+            "error"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "status",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "EvidenceCard": {
+      "description": "RAG 근거(출처명, 관련 문장, 관련도)",
+      "properties": {
+        "component": {
+          "const": "EvidenceCard"
+        },
+        "id": {
+          "type": "string"
+        },
+        "sourceName": {
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "sourceName",
+        "snippet"
+      ],
+      "additionalProperties": false,
+      "allowedParents": [
+        "Section"
+      ]
+    },
+    "Section": {
+      "description": "접을 수 있는 묶음",
+      "properties": {
+        "component": {
+          "const": "Section"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "collapsed": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "title",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "InfoAlert": {
+      "description": "주의/오류/안내 배너",
+      "properties": {
+        "component": {
+          "const": "InfoAlert"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ],
+          "default": "info"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "GuideCard": {
+      "description": "초보자용 부품 설명: 쉬운 비유, 하는 일, 서로 주는 영향, 구매 판단법, 용도별 조언. 내용은 서버의 가이드 데이터(RAG 문서)에서만 채운다.",
+      "properties": {
+        "component": {
+          "const": "GuideCard"
+        },
+        "id": {
+          "type": "string"
+        },
+        "emoji": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "oneLine": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "affects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "with": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "with",
+              "effect"
+            ]
+          }
+        },
+        "buying": {
+          "type": "string"
+        },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "usage": {
+                "type": "string"
+              },
+              "advice": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "usage",
+              "advice"
+            ]
+          }
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "title",
+        "oneLine",
+        "role",
+        "affects",
+        "buying"
+      ],
+      "additionalProperties": false
+    },
+    "SpecExplain": {
+      "description": "스펙 숫자를 쉬운 말로 풀고 사용자 용도와 맞는지(good/ok/warn) 표시. 규칙 기반(서버 screens.spec_rows)으로 계산.",
+      "properties": {
+        "component": {
+          "const": "SpecExplain"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "plain": {
+                "type": "string"
+              },
+              "tone": {
+                "enum": [
+                  "good",
+                  "ok",
+                  "warn"
+                ]
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5,
+                "description": "이 노트북의 수준(5칸 막대)"
+              },
+              "need": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5,
+                "description": "내 용도에 필요한 수준(▲ 표시)"
+              },
+              "status": {
+                "enum": [
+                  "enough",
+                  "almost",
+                  "short",
+                  "over"
+                ],
+                "description": "충분/조금 아쉬움/부족/필요 이상"
+              }
+            },
+            "required": [
+              "label",
+              "value",
+              "plain",
+              "tone"
+            ]
+          }
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "verdict": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "allowedParents": [
+        "Section"
+      ]
+    },
+    "BudgetInput": {
+      "description": "예산 입력: 슬라이더 + 직접 입력(만원) + 양 끝 값 표시. 둘은 같은 데이터 경로에 양방향 바인딩. 범위 밖 입력은 min~max로 맞춤.",
+      "properties": {
+        "component": {
+          "const": "BudgetInput"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "default": 10
+        },
+        "unit": {
+          "type": "string",
+          "default": "만원"
+        },
+        "value": {
+          "description": "{\"@path\": \"/budget\"} 데이터 바인딩"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "min",
+        "max",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "TextInput": {
+      "description": "글자 입력. 값은 데이터 경로에 문자열로 양방향 바인딩.",
+      "properties": {
+        "component": {
+          "const": "TextInput"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "value": {
+          "description": "{\"@path\": \"/x\"} 바인딩(문자열)"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "TagInput": {
+      "description": "이름을 하나씩 입력해 태그로 추가(최대 3개). 값은 문자열 배열로 바인딩. 입력된 이름은 서버가 DB에서 찾고, 없으면 AI가 검색해 사양을 가져온다.",
+      "properties": {
+        "component": {
+          "const": "TagInput"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "value": {
+          "description": "{\"@path\": \"/extra\"} 바인딩(문자열 배열)"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "MyPcCard": {
+      "description": "내 컴퓨터 사양 카드(구매 시 자동 저장 또는 직접 입력). 저장은 브라우저(localStorage)에서만.",
+      "properties": {
+        "component": {
+          "const": "MyPcCard"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ]
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "levels": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "name",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "RunGuide": {
+      "description": "고른 게임·AI가 PC로 어느 정도 돌아가는지(쾌적/돌아가요/부족해요). 내 PC가 있으면 '내 PC → 추천 PC'로 나란히 비교. AI가 찾은 사양은 추정·출처·원문을 함께 표시.",
+      "properties": {
+        "component": {
+          "const": "RunGuide"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "compare": {
+          "type": "boolean"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "game",
+                  "ai",
+                  "program"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "rec",
+                  "min",
+                  "low"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "mine": {
+                "type": "object"
+              },
+              "ai": {
+                "type": "object",
+                "description": "AI 조회 출처: raw_min, raw_rec, sources[], grounded"
+              }
+            },
+            "required": [
+              "name",
+              "status",
+              "label",
+              "detail"
+            ]
+          }
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "PriceCompare": {
+      "description": "부품별 최저가(쇼핑 검색 API 결과) 비교. 쇼핑몰·가격·https 링크, 직전 조회 대비 변동. 키가 없으면 이 컴포넌트 대신 안내 화면을 쓰고 가격을 만들지 않는다.",
+      "properties": {
+        "component": {
+          "const": "PriceCompare"
+        },
+        "id": {
+          "type": "string"
+        },
+        "found": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "number"
+        },
+        "reference": {
+          "type": "number"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "ok",
+                  "nomatch",
+                  "skipped",
+                  "error"
+                ]
+              },
+              "best": {
+                "type": "number"
+              },
+              "offers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "mall": {
+                      "type": "string"
+                    },
+                    "price": {
+                      "type": "number"
+                    },
+                    "link": {
+                      "type": "string",
+                      "pattern": "^https://"
+                    }
+                  }
+                }
+              },
+              "trend": {
+                "type": "object",
+                "properties": {
+                  "prev": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "diff": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "required": [
+              "label",
+              "name",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "rows",
+        "found",
+        "count",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "Stepper": {
+      "description": "부품별 선택의 진행 단계(지난 단계 ✓ / 현재 / 남은 단계)",
+      "properties": {
+        "component": {
+          "const": "Stepper"
+        },
+        "id": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "done",
+                  "cur",
+                  "todo"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "state"
+            ]
+          }
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "ChosenParts": {
+      "description": "지금까지 고른 부품 + 소계 + 남은 예산. 각 줄의 action(wizard_goto)으로 그 단계부터 다시 고른다.",
+      "properties": {
+        "component": {
+          "const": "ChosenParts"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "price": {
+                "type": "number"
+              },
+              "action": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "category",
+              "name",
+              "action"
+            ]
+          }
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "remaining": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "rows",
+        "subtotal"
+      ],
+      "additionalProperties": false
+    },
+    "MenuChip": {
+      "description": "홈 메뉴 칩: 투명 배경 + 사각 도트, 역할별 색(laptop/pc/guide/mypc). 글자와 외곽선을 같은 색으로 둔다.",
+      "properties": {
+        "component": {
+          "const": "MenuChip"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": [
+            "laptop",
+            "pc",
+            "guide",
+            "mypc"
+          ]
+        },
+        "action": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "label",
+        "tone",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "PerfPanel": {
+      "description": "예상 성능 패널: FPS 분절 막대 20개 + 평균, CPU·GPU·RAM 반원 계기판. 예시 데이터이며 화면에 note로 표시한다.",
+      "properties": {
+        "component": {
+          "const": "PerfPanel"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "fps": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 20
+        },
+        "avg": {
+          "type": "number"
+        },
+        "gauges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "pct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "label",
+              "pct"
+            ]
+          }
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "fps",
+        "avg",
+        "gauges"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "functions": {
+    "calculateTotal": {
+      "description": "부품 가격 합계 (서버 compat.total)"
+    },
+    "checkCompatibility": {
+      "description": "소켓/메모리/폼팩터/GPU 길이/파워 용량 검사 (서버 compat.check_build)"
+    }
+  }
+}

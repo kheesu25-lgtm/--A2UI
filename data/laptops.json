@@ -1,0 +1,528 @@
+[
+ {
+  "id": "lg-gram-16",
+  "brand": "LG",
+  "name": "그램 16",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "16인치 WQXGA IPS",
+  "weight_kg": 1.19,
+  "battery": "약 25시간",
+  "price_krw": 1890000,
+  "tags": [
+   "사무",
+   "휴대성",
+   "대학생"
+  ],
+  "note": "1.2kg 이하 초경량. 배터리 길고 MIL-STD 내구성. 게임/영상편집은 비추천."
+ },
+ {
+  "id": "lg-gram-pro-17",
+  "brand": "LG",
+  "name": "그램 프로 17",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "RTX 3050",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "17인치 WQXGA IPS",
+  "weight_kg": 1.5,
+  "battery": "약 20시간",
+  "price_krw": 2390000,
+  "tags": [
+   "영상편집",
+   "휴대성",
+   "사무"
+  ],
+  "note": "17인치 대화면인데 1.5kg. 가벼운 영상편집과 사진 보정에 적합."
+ },
+ {
+  "id": "galaxy-book4-pro",
+  "brand": "삼성",
+  "name": "갤럭시 북4 프로 14",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "14인치 AMOLED 120Hz",
+  "weight_kg": 1.23,
+  "battery": "약 20시간",
+  "price_krw": 1790000,
+  "tags": [
+   "사무",
+   "휴대성",
+   "대학생"
+  ],
+  "note": "AMOLED 화면이 매우 선명. 갤럭시 폰과 연동 편리."
+ },
+ {
+  "id": "galaxy-book4-ultra",
+  "brand": "삼성",
+  "name": "갤럭시 북4 울트라 16",
+  "cpu": "Core Ultra 9 185H",
+  "gpu": "RTX 4070",
+  "ram_gb": 32,
+  "ssd_gb": 1024,
+  "display": "16인치 AMOLED 120Hz",
+  "weight_kg": 1.86,
+  "battery": "약 14시간",
+  "price_krw": 3890000,
+  "tags": [
+   "영상편집",
+   "3D",
+   "게임"
+  ],
+  "note": "크리에이터용 최상급. 색정확도 높고 RTX 4070 탑재."
+ },
+ {
+  "id": "macbook-air-m3",
+  "brand": "애플",
+  "name": "맥북 에어 13 M3",
+  "cpu": "Apple M3",
+  "gpu": "내장 10코어",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "13.6인치 Liquid Retina",
+  "weight_kg": 1.24,
+  "battery": "약 18시간",
+  "price_krw": 1790000,
+  "tags": [
+   "사무",
+   "휴대성",
+   "대학생",
+   "코딩"
+  ],
+  "note": "팬리스 무소음. 배터리 우수. 윈도우 전용 소프트웨어는 사용 불가."
+ },
+ {
+  "id": "macbook-pro-14-m3pro",
+  "brand": "애플",
+  "name": "맥북 프로 14 M3 Pro",
+  "cpu": "Apple M3 Pro",
+  "gpu": "내장 14코어",
+  "ram_gb": 18,
+  "ssd_gb": 512,
+  "display": "14.2인치 Liquid Retina XDR",
+  "weight_kg": 1.61,
+  "battery": "약 17시간",
+  "price_krw": 2990000,
+  "tags": [
+   "영상편집",
+   "코딩",
+   "3D"
+  ],
+  "note": "영상편집/개발에 강력. 미니LED 디스플레이."
+ },
+ {
+  "id": "asus-zenbook-14-oled",
+  "brand": "ASUS",
+  "name": "젠북 14 OLED",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 1024,
+  "display": "14인치 OLED 120Hz",
+  "weight_kg": 1.2,
+  "battery": "약 18시간",
+  "price_krw": 1590000,
+  "tags": [
+   "사무",
+   "휴대성",
+   "대학생"
+  ],
+  "note": "가성비 좋은 OLED 울트라북. SSD 1TB 기본."
+ },
+ {
+  "id": "asus-rog-zephyrus-g14",
+  "brand": "ASUS",
+  "name": "ROG 제피러스 G14",
+  "cpu": "Ryzen 9 8945HS",
+  "gpu": "RTX 4060",
+  "ram_gb": 16,
+  "ssd_gb": 1024,
+  "display": "14인치 OLED 120Hz",
+  "weight_kg": 1.5,
+  "battery": "약 12시간",
+  "price_krw": 2490000,
+  "tags": [
+   "게임",
+   "영상편집",
+   "휴대성"
+  ],
+  "note": "14인치 휴대형 게이밍. 영상편집도 무난."
+ },
+ {
+  "id": "asus-tuf-a15",
+  "brand": "ASUS",
+  "name": "TUF 게이밍 A15",
+  "cpu": "Ryzen 7 7735HS",
+  "gpu": "RTX 4050",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "15.6인치 FHD 144Hz",
+  "weight_kg": 2.2,
+  "battery": "약 8시간",
+  "price_krw": 1290000,
+  "tags": [
+   "게임",
+   "가성비"
+  ],
+  "note": "가성비 입문 게이밍. 무겁고 배터리는 짧음."
+ },
+ {
+  "id": "lenovo-legion-5",
+  "brand": "레노버",
+  "name": "리전 5 15",
+  "cpu": "Ryzen 7 8845HS",
+  "gpu": "RTX 4060",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "15.6인치 WQHD 165Hz",
+  "weight_kg": 2.4,
+  "battery": "약 7시간",
+  "price_krw": 1790000,
+  "tags": [
+   "게임",
+   "가성비",
+   "영상편집"
+  ],
+  "note": "쿨링 우수, 게이밍 가성비 최상급."
+ },
+ {
+  "id": "lenovo-thinkpad-x1",
+  "brand": "레노버",
+  "name": "씽크패드 X1 카본 Gen12",
+  "cpu": "Core Ultra 7 165U",
+  "gpu": "내장(Intel Graphics)",
+  "ram_gb": 32,
+  "ssd_gb": 512,
+  "display": "14인치 WUXGA IPS",
+  "weight_kg": 1.09,
+  "battery": "약 15시간",
+  "price_krw": 2790000,
+  "tags": [
+   "사무",
+   "휴대성",
+   "코딩"
+  ],
+  "note": "키보드 최고 수준. 비즈니스용 초경량."
+ },
+ {
+  "id": "lenovo-ideapad-slim5",
+  "brand": "레노버",
+  "name": "아이디어패드 Slim 5",
+  "cpu": "Ryzen 5 8645HS",
+  "gpu": "내장(Radeon 760M)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "14인치 OLED",
+  "weight_kg": 1.46,
+  "battery": "약 12시간",
+  "price_krw": 890000,
+  "tags": [
+   "사무",
+   "가성비",
+   "대학생"
+  ],
+  "note": "90만원대 OLED 노트북. 학생 입문용으로 추천."
+ },
+ {
+  "id": "hp-omnibook-ultra",
+  "brand": "HP",
+  "name": "옴니북 울트라 14",
+  "cpu": "Ryzen AI 9 HX 375",
+  "gpu": "내장(Radeon 890M)",
+  "ram_gb": 32,
+  "ssd_gb": 1024,
+  "display": "14인치 2.8K OLED",
+  "weight_kg": 1.34,
+  "battery": "약 18시간",
+  "price_krw": 2290000,
+  "tags": [
+   "사무",
+   "휴대성",
+   "코딩"
+  ],
+  "note": "AI NPU 탑재. 고성능 얇은 노트북."
+ },
+ {
+  "id": "hp-victus-16",
+  "brand": "HP",
+  "name": "빅터스 16",
+  "cpu": "Core i5-13500H",
+  "gpu": "RTX 4050",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "16.1인치 FHD 144Hz",
+  "weight_kg": 2.3,
+  "battery": "약 6시간",
+  "price_krw": 1190000,
+  "tags": [
+   "게임",
+   "가성비"
+  ],
+  "note": "입문 게이밍 저가형."
+ },
+ {
+  "id": "dell-xps-14",
+  "brand": "델",
+  "name": "XPS 14",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "RTX 4050",
+  "ram_gb": 32,
+  "ssd_gb": 1024,
+  "display": "14.5인치 3.2K OLED",
+  "weight_kg": 1.68,
+  "battery": "약 14시간",
+  "price_krw": 3290000,
+  "tags": [
+   "영상편집",
+   "사무",
+   "코딩"
+  ],
+  "note": "프리미엄 디자인. 고해상도 OLED."
+ },
+ {
+  "id": "dell-inspiron-14",
+  "brand": "델",
+  "name": "인스피론 14 플러스",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "14인치 2.2K IPS",
+  "weight_kg": 1.6,
+  "battery": "약 11시간",
+  "price_krw": 1390000,
+  "tags": [
+   "사무",
+   "가성비",
+   "대학생"
+  ],
+  "note": "가성비 울트라북."
+ },
+ {
+  "id": "msi-stealth-16",
+  "brand": "MSI",
+  "name": "스텔스 16 AI Studio",
+  "cpu": "Core Ultra 9 185H",
+  "gpu": "RTX 4070",
+  "ram_gb": 32,
+  "ssd_gb": 1024,
+  "display": "16인치 UHD+ OLED",
+  "weight_kg": 1.99,
+  "battery": "약 10시간",
+  "price_krw": 3590000,
+  "tags": [
+   "영상편집",
+   "3D",
+   "게임"
+  ],
+  "note": "얇은 고성능 크리에이터/게이밍."
+ },
+ {
+  "id": "msi-thin-15",
+  "brand": "MSI",
+  "name": "씬 15",
+  "cpu": "Core i5-12450H",
+  "gpu": "RTX 3050",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "15.6인치 FHD 144Hz",
+  "weight_kg": 1.86,
+  "battery": "약 7시간",
+  "price_krw": 890000,
+  "tags": [
+   "게임",
+   "가성비",
+   "대학생"
+  ],
+  "note": "저예산 게이밍. 입문용."
+ },
+ {
+  "id": "gigabyte-aero-16",
+  "brand": "기가바이트",
+  "name": "AERO 16 OLED",
+  "cpu": "Core i7-13700H",
+  "gpu": "RTX 4070",
+  "ram_gb": 32,
+  "ssd_gb": 1024,
+  "display": "16인치 4K OLED",
+  "weight_kg": 2.1,
+  "battery": "약 9시간",
+  "price_krw": 2890000,
+  "tags": [
+   "영상편집",
+   "3D"
+  ],
+  "note": "4K OLED 크리에이터용. 색재현율 높음."
+ },
+ {
+  "id": "acer-swift-go-14",
+  "brand": "에이서",
+  "name": "스위프트 Go 14",
+  "cpu": "Core Ultra 5 125H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "14인치 2.8K OLED",
+  "weight_kg": 1.32,
+  "battery": "약 14시간",
+  "price_krw": 1090000,
+  "tags": [
+   "사무",
+   "가성비",
+   "휴대성",
+   "대학생"
+  ],
+  "note": "100만원대 OLED 경량 노트북."
+ },
+ {
+  "id": "acer-nitro-v-15",
+  "brand": "에이서",
+  "name": "니트로 V 15",
+  "cpu": "Ryzen 5 7535HS",
+  "gpu": "RTX 4050",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "15.6인치 FHD 144Hz",
+  "weight_kg": 2.1,
+  "battery": "약 6시간",
+  "price_krw": 1090000,
+  "tags": [
+   "게임",
+   "가성비"
+  ],
+  "note": "가성비 게이밍."
+ },
+ {
+  "id": "surface-laptop-7",
+  "brand": "마이크로소프트",
+  "name": "서피스 랩탑 7 13.8",
+  "cpu": "Snapdragon X Elite",
+  "gpu": "내장(Adreno)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "13.8인치 PixelSense",
+  "weight_kg": 1.34,
+  "battery": "약 20시간",
+  "price_krw": 1990000,
+  "tags": [
+   "사무",
+   "휴대성",
+   "대학생"
+  ],
+  "note": "ARM 윈도우. 배터리 긴 편, 일부 x86 프로그램 호환성 이슈."
+ },
+ {
+  "id": "samsung-galaxybook4-edge",
+  "brand": "삼성",
+  "name": "갤럭시 북4 엣지 16",
+  "cpu": "Snapdragon X Elite",
+  "gpu": "내장(Adreno)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "16인치 AMOLED",
+  "weight_kg": 1.56,
+  "battery": "약 18시간",
+  "price_krw": 1790000,
+  "tags": [
+   "사무",
+   "휴대성"
+  ],
+  "note": "ARM 윈도우 대화면 AMOLED."
+ },
+ {
+  "id": "razer-blade-14",
+  "brand": "레이저",
+  "name": "블레이드 14",
+  "cpu": "Ryzen 9 8945HS",
+  "gpu": "RTX 4070",
+  "ram_gb": 32,
+  "ssd_gb": 1024,
+  "display": "14인치 QHD+ OLED 240Hz",
+  "weight_kg": 1.84,
+  "battery": "약 10시간",
+  "price_krw": 3490000,
+  "tags": [
+   "게임",
+   "영상편집"
+  ],
+  "note": "프리미엄 게이밍/크리에이터 겸용."
+ },
+ {
+  "id": "lg-gram-style-14",
+  "brand": "LG",
+  "name": "그램 스타일 14",
+  "cpu": "Core Ultra 5 125H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "14인치 OLED",
+  "weight_kg": 1.0,
+  "battery": "약 22시간",
+  "price_krw": 1590000,
+  "tags": [
+   "사무",
+   "휴대성"
+  ],
+  "note": "1kg 이하 초경량 OLED."
+ },
+ {
+  "id": "asus-vivobook-s15",
+  "brand": "ASUS",
+  "name": "비보북 S 15 OLED",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 512,
+  "display": "15.6인치 3K OLED",
+  "weight_kg": 1.5,
+  "battery": "약 13시간",
+  "price_krw": 1290000,
+  "tags": [
+   "사무",
+   "가성비",
+   "대학생"
+  ],
+  "note": "15.6인치 OLED 가성비."
+ },
+ {
+  "id": "macbook-pro-16-m3max",
+  "brand": "애플",
+  "name": "맥북 프로 16 M3 Max",
+  "cpu": "Apple M3 Max",
+  "gpu": "내장 30코어",
+  "ram_gb": 36,
+  "ssd_gb": 1024,
+  "display": "16.2인치 Liquid Retina XDR",
+  "weight_kg": 2.14,
+  "battery": "약 22시간",
+  "price_krw": 5290000,
+  "tags": [
+   "영상편집",
+   "3D",
+   "코딩"
+  ],
+  "note": "최상급 영상/3D 작업. 가격 높음."
+ },
+ {
+  "id": "hp-spectre-x360",
+  "brand": "HP",
+  "name": "스펙터 x360 14",
+  "cpu": "Core Ultra 7 155H",
+  "gpu": "내장(Arc)",
+  "ram_gb": 16,
+  "ssd_gb": 1024,
+  "display": "14인치 2.8K OLED 터치",
+  "weight_kg": 1.44,
+  "battery": "약 17시간",
+  "price_krw": 2190000,
+  "tags": [
+   "사무",
+   "휴대성"
+  ],
+  "note": "2-in-1 컨버터블, 필기 가능."
+ }
+]
