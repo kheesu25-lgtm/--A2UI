@@ -75,14 +75,52 @@ def evaluate(build, game):
     return evaluate_player(player(build), game, amd=str(build.get("gpu", "")).startswith("rx"))
 
 
-def evaluate_all(build, ids, mine=None):
+RES_STEP = {"FHD": 0, "QHD": 1, "4K": 2}
+
+
+def uplift(game, target):
+    """목표 해상도·FPS·무거운 작업 여부를 반영해 요구 수준을 올린 사본(추정). target 없으면 그대로."""
+    if not target:
+        return game
+    g = {**game, "min": dict(game["min"]), "rec": dict(game["rec"])}
+    step = RES_STEP.get(target.get("res"), 0)
+    fps = target.get("fps") or 0
+    heavy = bool(target.get("heavy"))
+    for d in (g["min"], g["rec"]):
+        if d.get("gpu", 0) > 0 or step:
+            d["gpu"] = min(5, d.get("gpu", 0) + step)
+            d["vram"] = d.get("vram", 0) + 4 * step
+    if fps >= 144:
+        g["rec"]["gpu"] = min(5, g["rec"].get("gpu", 0) + 1)
+        g["rec"]["cpu"] = min(5, g["rec"].get("cpu", 0) + 1)
+    if heavy:
+        g["rec"]["ram"] = max(32, g["rec"].get("ram", 0))
+        g["rec"]["cpu"] = min(5, g["rec"].get("cpu", 0) + 1)
+    for k in KEYS:                                   # 권장은 항상 최소 이상
+        g["rec"][k] = max(g["rec"].get(k, 0), g["min"].get(k, 0))
+    return g
+
+
+def _games(ids, target=None):
+    return [uplift(GAME_BY_ID[i], target) for i in ids if i in GAME_BY_ID]
+
+
+def target_caption(target):
+    if not target:
+        return ""
+    bits = [target.get("res")] if target.get("res") else []
+    if target.get("fps"):
+        bits.append(f"{target['fps']}fps")
+    if target.get("heavy"):
+        bits.append("무거운 작업")
+    return " · ".join(bits)
+
+
+def evaluate_all(build, ids, mine=None, target=None):
     """추천 PC 기준 평가. mine(내 PC 사양)이 있으면 같은 게임을 내 PC로 평가한 결과를 row['mine']에 붙인다."""
     import mypc
     rows = []
-    for i in ids:
-        g = GAME_BY_ID.get(i)
-        if not g:
-            continue
+    for g in _games(ids, target):
         r = evaluate(build, g)
         if mine:
             m = evaluate_player(mypc.as_player(mine), g, amd=bool(mine.get("amd")))
@@ -91,22 +129,20 @@ def evaluate_all(build, ids, mine=None):
     return rows
 
 
-def evaluate_mine(mine, ids):
+def evaluate_mine(mine, ids, target=None):
     import mypc
     q, amd = mypc.as_player(mine), bool(mine.get("amd"))
-    return [evaluate_player(q, GAME_BY_ID[i], amd) for i in ids if i in GAME_BY_ID]
+    return [evaluate_player(q, g, amd) for g in _games(ids, target)]
 
 
-def upgrade_plan(mine, ids):
+def upgrade_plan(mine, ids, target=None):
     """내 PC를 고른 게임·AI 모두 '쾌적'하게 만들려면 뭘 바꿔야 하는지. 새로 사는 것과 비교할 수 있게 대략 비용도."""
     import mypc
     q = mypc.as_player(mine)
     need = {k: 0 for k in KEYS}
-    for i in ids:
-        g = GAME_BY_ID.get(i)
-        if g:
-            for k in KEYS:
-                need[k] = max(need[k], g["rec"].get(k, 0))
+    for g in _games(ids, target):
+        for k in KEYS:
+            need[k] = max(need[k], g["rec"].get(k, 0))
     hs = hints(q, need)
     priced = [p for _, p in hs if p]
     return {"hints": [t for t, _ in hs], "est_krw": sum(priced) if priced else None, "need": need,
@@ -122,9 +158,9 @@ def _cheapest(cat, pred):
     return min(c, key=lambda p: p["price_krw"]) if c else None
 
 
-def suggest_build(ids, budget_won):
+def suggest_build(ids, budget_won, target=None):
     """고른 게임·AI를 가장 잘 돌리는(같으면 가장 싼) 호환 구성. -> (build, 예산 안인지)"""
-    games = [GAME_BY_ID[i] for i in ids if i in GAME_BY_ID]
+    games = _games(ids, target)
     cpus = [p for p in PARTS if p["category"] == "cpu"]
     mbs = [p for p in PARTS if p["category"] == "mb"]
     rams = [p for p in PARTS if p["category"] == "ram"]

@@ -293,6 +293,18 @@ const CATALOG = {
     const b = el('button', 'menu-chip ' + (['laptop', 'pc', 'guide', 'mypc'].includes(c.tone) ? c.tone : 'laptop'), c.label); b.type = 'button';
     b.onclick = () => dispatchAction(X.sid, c, c.label); return b;
   },
+  /* 용도 선택: 넓은 외곽선 버튼 6개(2열). 누르면 선택을 저장하고 곧바로 용도별 세부 질문으로 넘어간다. */
+  UsePicker: (c, X) => {
+    const g = el('div', 'use-grid'), path = c.value && c.value['@path'];
+    const cur = () => (Array.isArray(X.v(c.value)) ? X.v(c.value) : []);
+    (c.options || []).forEach(o => {
+      const b = el('button', 'use-btn', String(X.v(o.label))); b.type = 'button';
+      b.setAttribute('aria-pressed', cur().includes(o.value));
+      b.onclick = () => { if (path) setPath(X.s, path, [o.value]); dispatchAction(X.sid, c, o.label); };
+      g.append(b);
+    });
+    return g;
+  },
   /* 예상 성능 패널(예시 데이터): FPS 분절 막대 + CPU·GPU·RAM 반원 계기판. 예시임을 화면에 표시한다. */
   PerfPanel: c => {
     const d = el('div', 'perf'); const h = el('div', 'pf-head'); h.append(el('span', 'pf-title', c.title || '예상 성능'), el('span', 'pf-note', c.note || '예시 데이터')); d.append(h);
@@ -428,12 +440,12 @@ const history = [];
 function toBottom() { requestAnimationFrame(() => log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' })); }
 let turnBox = null;      // 지금 응답의 묶음: 도우미 말 + 화면(카드들)이 한 패널 안에 들어간다
 function newTurn() { turnBox = el('div', 'turn'); log.append(turnBox); return turnBox; }
-function bubble(cls, t, parent) { const b = el('div', 'bubble ' + cls, t); (parent || log).append(b); toBottom(); return b; }
+function bubble(cls, t, parent) { const b = el('div', 'bubble ' + cls, t); (parent || log).append(b); if (!parent) toBottom(); return b; }
 
 function dispatchAction(sid, comp, label) {
   const s = surfaces[sid], ev = comp.action && comp.action.event; if (!s || !ev) return;
   const ctxVals = resolve(s, ev.context || {});
-  const tabOf = { restart: 'home', guide_menu: 'guide', show_guide: 'guide', show_my_pc: 'mypc', show_settings: 'mypc', save_settings: 'mypc', clear_settings: 'mypc', ask_build_conditions: 'pc', set_build_conditions: 'pc', check_my_pc: 'pc', start_wizard: 'pc', wizard_pick: 'pc', wizard_back: 'pc', wizard_goto: 'pc', wizard_auto: 'pc' };
+  const tabOf = { restart: 'home', guide_menu: 'guide', show_guide: 'guide', show_my_pc: 'mypc', show_settings: 'mypc', save_settings: 'mypc', clear_settings: 'mypc', ask_build_conditions: 'pc', pick_use: 'pc', use_generic: 'pc', set_build_conditions: 'pc', check_my_pc: 'pc', start_wizard: 'pc', wizard_pick: 'pc', wizard_back: 'pc', wizard_goto: 'pc', wizard_auto: 'pc' };
   if (ev.name === 'set_mode') setTab(ctxVals.mode === 'build' ? 'pc' : 'laptop'); else if (tabOf[ev.name]) setTab(tabOf[ev.name]);
   const action = { name: ev.name, surfaceId: sid, sourceComponentId: comp.id, timestamp: new Date().toISOString(), context: ctxVals };
   if (ev.userMessage) action.userMessage = ev.userMessage;
@@ -482,7 +494,8 @@ function render(d, payload, userLabel) {
   const turn = newTurn();
   if (d.speech) { history.push({ role: 'model', text: d.speech }); bubble('bot', d.speech, turn); speak(d.speech); }
   (d.messages || []).forEach(handleMessage);
-  toBottom();
+  // 새 응답은 맨 아래가 아니라 '처음'부터 보이게 한다
+  requestAnimationFrame(() => log.scrollTo({ top: Math.max(0, log.scrollTop + turn.getBoundingClientRect().top - log.getBoundingClientRect().top - 8), behavior: 'smooth' }));
 }
 
 function sendText(t) { t = (t || txt.value).trim(); if (!t) return; txt.value = ''; send({ message: t }, t); }

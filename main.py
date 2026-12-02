@@ -19,6 +19,7 @@ import prices  # noqa: E402
 import screens as S  # noqa: E402
 import wizard  # noqa: E402
 from compat import CATS, CAT_LABEL, check_build, missing, parts_of, total  # noqa: E402
+from uses import USE_BY_ID, USES
 from rag import (GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
                  guide_text, laptop_text, part_text)
 
@@ -79,7 +80,7 @@ NO_BUILD_NOTE = ("\n- 지금은 PC 조립을 지원하지 않습니다. mode는 
 
 def new_state():
     mode = None if S.build_enabled() else "laptop"
-    return {"profile": {"mode": mode, "usage": [], "budget_man": None, "prefs": None, "titles": [], "my_pc": None, "settings": None},
+    return {"profile": {"mode": mode, "usage": [], "budget_man": None, "prefs": None, "titles": [], "my_pc": None, "settings": None, "use": None, "target": None},
             "build": {}, "cart": [], "last_quote": None, "wizard": None}
 
 
@@ -189,10 +190,30 @@ def apply_quick(state, message):
         p["mode"] = "laptop"
     elif any(w in m for w in ("조립", "데스크탑", "본체", "컴퓨터", "pc", "피씨")):
         p["mode"] = "build"
+    t = parse_target(message)
+    if t:
+        p["target"] = {**(p.get("target") or {}), **t}
     ids = pcfit.guess_titles(message)
     if ids:
         p["titles"] = list(dict.fromkeys((p.get("titles") or []) + ids))
         p["mode"] = p["mode"] or "build"
+
+
+def parse_target(message):
+    """말한 목표 해상도·FPS·무거운 작업 -> {res, fps, heavy} (말한 것만)"""
+    m, t = message.lower(), {}
+    if re.search(r"4k|uhd|2160", m):
+        t["res"] = "4K"
+    elif re.search(r"qhd|1440|2k|투케이", m):
+        t["res"] = "QHD"
+    elif re.search(r"fhd|1080|풀\s?hd|풀에이치디", m):
+        t["res"] = "FHD"
+    f = re.search(r"(\d{2,3})\s*(?:fps|프레임|hz|헤르츠)", m)
+    if f and 30 <= int(f.group(1)) <= 360:
+        t["fps"] = int(f.group(1))
+    if any(w in m for w in ("큰 씬", "큰씬", "대규모", "복잡", "무거운", "대용량", "합성", "렌더링 위주", "동시")):
+        t["heavy"] = True
+    return t
 
 
 def resolve_names(names, notes):
@@ -219,14 +240,17 @@ def build_flow(state, speech="", notes=None):
     """내 게임·AI에 맞는 PC 구성(규칙 기반 탐색) + 각각 어느 정도 돌아가는지. AI가 없어도 동작한다."""
     p = state["profile"]
     note = " ".join(notes or []) or None
+    if not p.get("titles") and p.get("use") in USE_BY_ID:          # 프로그램을 안 골랐으면 용도의 일반 기준으로
+        p["titles"] = [USE_BY_ID[p["use"]]["generic"]]
+        note = ((note + " ") if note else "") + "프로그램을 고르지 않아 ‘일반 기준’(추정)으로 맞췄어요."
     if not p.get("titles"):
-        return pack(speech or "어떤 게임이나 AI를 쓰시는지 알려 주세요.", S.ask_build_conditions(p, note), state)
+        return pack(speech or "어떤 작업을 할 PC인지 알려 주세요.", S.ask_build_conditions(p, note), state)
     if not p.get("budget_man"):
         return pack(speech or "예산은 어느 정도로 생각하세요?", S.ask_build_conditions(p, note), state)
-    state["build"], ok = pcfit.suggest_build(p["titles"], p["budget_man"] * 10000)
+    state["build"], ok = pcfit.suggest_build(p["titles"], p["budget_man"] * 10000, p.get("target"))
     if not state["build"]:
         return pack("구성을 만들지 못했어요.", S.error_view("조건에 맞는 호환 구성을 찾지 못했어요."), state)
-    msg = speech or "고른 게임·AI에 맞춰 PC를 맞췄어요. 각각 어느 정도 돌아가는지도 함께 보여드릴게요."
+    msg = speech or "고른 작업에 맞춰 PC를 맞췄어요. 각각 어느 정도 돌아가는지도 함께 보여드릴게요."
     if not ok:
         note = ((note + " ") if note else "") + "예산 안에서는 모두 돌리기 어려워서 가장 가까운 구성을 보여드려요."
     return pack(msg, S.build_view(state["build"], p, note), state)
@@ -269,6 +293,8 @@ def handle_llm(message, req, state):
         return pack("API 키가 설정되지 않았어요.", S.error_view(".env 파일에 GEMINI_API_KEY를 설정하고 서버를 다시 시작해 주세요."), state)
     p = state["profile"]
     apply_quick(state, message)
+    if p.get("use") in USE_BY_ID and p.get("mode") == "build" and S.build_enabled():
+        return use_answer(state, message)
     q = " ".join([message, " ".join(p["usage"]), p["prefs"] or "", p["mode"] or ""])
     budget = (p["budget_man"] or 0) * 10000
     in_budget = (lambda l: l["price_krw"] <= budget * 1.1) if budget else None
@@ -328,6 +354,21 @@ def handle_llm(message, req, state):
                         S.no_result(p, "이 예산과 조건에서 추천할 수 있는 모델이 데이터에 없어요."), state)
         return pack(speech, S.recommend(picks, p), state)
     return pack(speech or "네, 말씀해 주세요.", S.text_only(speech or "네, 말씀해 주세요."), state)
+
+
+def use_answer(state, message):
+    """용도별 질문에 대한 채팅 답: 이미 아는 프로그램은 바로, 모르는 이름은 AI가 사양을 찾아 반영하고 PC를 맞춘다."""
+    p, notes = state["profile"], []
+    known = [i for i in p.get("titles") or [] if i in GAME_BY_ID and not GAME_BY_ID[i].get("generic")]
+    if not known:
+        words = [w.strip() for w in re.split(r"[,，/·\n]|\s{2,}|\s(?:랑|이랑|하고|와|과)\s", re.sub(r"\d+\s*만\s*원?", " ", message)) if w.strip()]
+        names = [w for w in words if not parse_target(w) and len(w) >= 2][:3]
+        if names and client is not None:
+            known = resolve_names(names, notes)
+        p["titles"] = known
+    if not p.get("budget_man"):
+        return pack("예산은 어느 정도로 생각하세요?", S.ask_build_conditions(p, " ".join(notes) or None), state)
+    return build_flow(state, "", notes)
 
 
 def laptop_quote(state):
@@ -403,6 +444,13 @@ def collect_pc_inputs(ctx, state):
         extra = ctx.get("extra")
         ids += resolve_names(extra if isinstance(extra, list) else [], notes)
     ids = list(dict.fromkeys(ids))
+    u = ctx.get("use")
+    u = u[0] if isinstance(u, list) and u else u
+    if u in USE_BY_ID:                                # 용도가 바뀌면 이전 목표(해상도·FPS)는 초기화
+        if p.get("use") != u:
+            p["use"], p["target"] = u, None
+    if not ids and p.get("use") in USE_BY_ID:         # 프로그램을 안 골랐으면 용도의 '일반 기준'
+        ids = [USE_BY_ID[p["use"]]["generic"]]
     try:
         p["budget_man"] = max(10, min(2000, int(float(ctx.get("budget")))))
     except (TypeError, ValueError):
@@ -415,9 +463,10 @@ def collect_pc_inputs(ctx, state):
         ctx["_saved"] = True
         notes += p["my_pc"]["notes"]
     save = ctx.get("save")
-    if ids and isinstance(save, list) and "save" in save:       # '이 선택을 내 설정으로 저장'
-        remember(state, games=[{"id": i, "name": GAME_BY_ID[i]["name"]} for i in ids if GAME_BY_ID[i]["kind"] in ("game", "program")],
-                 local_ai=[i for i in ids if GAME_BY_ID[i]["kind"] == "ai"], budget_man=p.get("budget_man"))
+    ids_real = [i for i in ids if not GAME_BY_ID[i].get("generic")]
+    if ids_real and isinstance(save, list) and "save" in save:       # '이 선택을 내 설정으로 저장'
+        remember(state, games=[{"id": i, "name": GAME_BY_ID[i]["name"]} for i in ids_real if GAME_BY_ID[i]["kind"] in ("game", "program")],
+                 local_ai=[i for i in ids_real if GAME_BY_ID[i]["kind"] == "ai"], budget_man=p.get("budget_man"))
         notes.append("이 선택을 내 설정으로 저장했어요.")
     return ids, notes
 
@@ -448,7 +497,7 @@ def handle_action(req, state):
         p["mode"] = ctx["mode"] if S.build_enabled() else "laptop"
         state["build"], state["cart"] = {}, []
         return pack("용도와 예산을 한 번에 알려 주세요." if p["mode"] == "laptop"
-                    else "자주 하는 게임과 쓰는 AI, 예산을 알려 주세요.", conditions_card(p), state), None
+                    else "어떤 작업을 할 PC인지 고르고 예산을 알려 주세요.", conditions_card(p), state), None
     if name in ("ask_usage", "ask_budget", "ask_build_conditions"):          # 조건 변경도 한 장의 입력 카드로
         if name == "ask_build_conditions":
             p["mode"] = "build"
@@ -499,6 +548,25 @@ def handle_action(req, state):
         state["build"] = wizard.truncate(state["build"], new)
         state["wizard"] = {"step": new}
         return wizard_show(state, "앞 부품을 바꾸면 뒤 부품도 다시 호환을 확인해요." if name == "wizard_goto" and new < step else None), None
+    if name in ("pick_use", "use_generic"):          # PC 용도별 질문: 용도 선택 -> 세부 질문(채팅) / 일반 기준으로 바로
+        if not S.build_enabled():
+            return pack("지금은 노트북 추천만 지원해요.", S.welcome(), state), None
+        p["mode"] = "build"
+        uid = ctx.get("use")
+        uid = uid[0] if isinstance(uid, list) and uid else uid
+        uid = uid if uid in USE_BY_ID else (p.get("use") if name == "use_generic" and not ctx.get("use") else None)
+        if uid is None:
+            return pack("먼저 어떤 작업을 할 PC인지 골라 주세요.", S.ask_build_conditions(p, "먼저 ‘어떤 작업을 할 PC인가요?’에서 하나를 골라 주세요."), state), None
+        ids, notes = collect_pc_inputs({k: v for k, v in ctx.items() if k != "use"} | {"use": [uid]}, state)
+        res_extra = {"save_my_pc": p["my_pc"]} if ctx.get("_saved") else {}
+        state["build"] = {}
+        if name == "pick_use":
+            p["use"], p["titles"], p["target"] = uid, [], None
+            u = USE_BY_ID[uid]
+            return pack(f"{u['label']} 작업이군요. 아래 질문에 채팅창으로 답해 주세요.",
+                        S.use_question_view(uid, p, " ".join(notes) or None), state) | res_extra, None
+        p["use"], p["titles"] = uid, []
+        return build_flow(state, "", notes) | res_extra, None
     if name in ("set_build_conditions", "check_my_pc"):
         if not S.build_enabled():
             return pack("지금은 노트북 추천만 지원해요.", S.welcome(), state), None

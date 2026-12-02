@@ -327,7 +327,7 @@ def test_set_build_conditions_with_my_pc_and_save_signal():
     r3 = TestClient(main.app).post("/api/chat", json={"action": {"name": "check_my_pc", "context": nopc}, "state": main.new_state()}).json()
     assert "내 컴퓨터" in json.dumps(r3["messages"], ensure_ascii=False) and "save_my_pc" not in r3   # 사양이 없으면 입력 요청
     r4 = TestClient(main.app).post("/api/chat", json={"action": {"name": "set_build_conditions", "context": dict(nopc, games=[])}, "state": main.new_state()}).json()
-    assert "TagInput" in json.dumps(r4["messages"])                                    # 게임이 없으면 다시 입력 카드
+    assert "UsePicker" in json.dumps(r4["messages"])                                   # 작업을 안 골랐으면 다시 입력 카드
 
 
 def test_purchase_saves_my_pc_for_build_and_laptop():
@@ -386,11 +386,12 @@ def test_settings_prefill_cards_and_save_from_cards():
     import screens
     prof = {"settings": {"games": [{"id": "lol", "name": "리그 오브 레전드"}], "local_ai": ["sd"], "budget_man": 220, "pref": "배터리가 중요해요"}}
     pc = screens.ask_build_conditions(prof)[2]["updateDataModel"]["value"]
-    assert pc["games"] == ["lol"] and pc["ai"] == ["sd"] and pc["budget"] == 220          # PC 카드가 미리 채워짐
+    assert pc["budget"] == 220 and pc["use"] == []                                           # PC 카드: 예산은 설정값으로 미리 채워짐
     lp = screens.ask_conditions(prof)[2]["updateDataModel"]["value"]
     assert lp["budget"] == 220 and lp["pref"] == ["배터리가 중요해요"]                       # 노트북 카드도
-    prof2 = {"settings": prof["settings"], "titles": ["valorant"], "budget_man": 100}      # 이번 대화에서 말한 값이 우선
-    assert screens.ask_build_conditions(prof2)[2]["updateDataModel"]["value"]["games"] == ["valorant"]
+    prof2 = {"settings": prof["settings"], "use": "game", "budget_man": 100}               # 이번 대화에서 말한 값이 우선
+    d2 = screens.ask_build_conditions(prof2)[2]["updateDataModel"]["value"]
+    assert d2["budget"] == 100 and d2["use"] == ["game"]
     c = TestClient(main.app)
     st = main.new_state()
     ctx = {"games": ["valorant"], "ai": [], "extra": [], "budget": 130, "cpu": "", "gpu": "", "ram": ["16"], "save": ["save"]}
@@ -541,10 +542,7 @@ def test_home_uses_crt_components():
     chips = [c for c in comps.values() if c["component"] == "MenuChip"]
     assert {c["tone"] for c in chips} == {"laptop", "pc", "guide", "mypc"}               # 홈 메뉴 칩 4색(역할별)
     assert {c["action"]["event"]["name"] for c in chips} >= {"set_mode", "guide_menu", "show_my_pc"}
-    perf = next(c for c in comps.values() if c["component"] == "PerfPanel")
-    assert perf["note"] == "예시 데이터" and len(perf["fps"]) == 20                          # 예시임을 화면에 표시
-    assert perf["avg"] == round(sum(perf["fps"]) / 20) and [g["label"] for g in perf["gauges"]] == ["CPU", "GPU", "RAM"]
-    assert all(0 <= g["pct"] <= 100 for g in perf["gauges"])
+    assert not any(c["component"] == "PerfPanel" for c in comps.values())                   # 홈에 '예상 성능' 패널은 없다
     assert next(c for c in comps.values() if c["component"] == "Heading")["variant"] == "question"
 
 
@@ -671,6 +669,40 @@ def test_no_key_message():
     finally:
         main.client = saved
     assert "GEMINI_API_KEY" in json.dumps(r, ensure_ascii=False)
+
+
+def test_use_flow_pick_question_answer_generic():
+    import pcfit, uses
+    c = TestClient(main.app)
+    base = {"budget": 150, "cpu": "", "gpu": "", "ram": ["16"]}
+    card = json.dumps(S.ask_build_conditions({}), ensure_ascii=False)
+    assert "UsePicker" in card and "어떤 작업을 할 PC인가요" in card and "TagInput" not in card
+    assert [u["label"] for u in uses.USES] == ["게임", "3D 툴", "로컬 AI", "디자인", "영상 편집", "기타"]
+    r = c.post("/api/chat", json={"action": {"name": "pick_use", "context": dict(base, use=["video"])}, "state": main.new_state()}).json()
+    txt = json.dumps(r["messages"], ensure_ascii=False)
+    assert r["state"]["profile"]["use"] == "video" and "영상 해상도" in txt and "합성 여부" in txt   # 용도별 세부 질문
+    assert r["state"]["profile"]["titles"] == [] and r["state"]["profile"]["budget_man"] == 150
+    r2 = c.post("/api/chat", json={"action": {"name": "use_generic", "context": {"use": ["video"]}}, "state": r["state"]}).json()
+    assert r2["state"]["build"] and "일반 기준" in json.dumps(r2["messages"], ensure_ascii=False)       # 일반 기준으로 바로
+    r3 = c.post("/api/chat", json={"action": {"name": "use_generic", "context": {}}, "state": main.new_state()}).json()
+    assert "UsePicker" in json.dumps(r3["messages"], ensure_ascii=False)                              # 작업 미선택이면 되돌림
+    r4 = c.post("/api/chat", json={"message": "롤 QHD 144fps", "state": c.post("/api/chat", json={"action": {"name": "pick_use", "context": dict(base, use=["game"])}, "state": main.new_state()}).json()["state"]}).json()
+    p = r4["state"]["profile"]
+    assert p["titles"] == ["lol"] and p["target"] == {"res": "QHD", "fps": 144} and r4["state"]["build"]   # 채팅 답으로 이름·조건 반영
+
+
+def test_target_raises_requirements():
+    import pcfit
+    g = {"id": "x", "kind": "game", "name": "x", "min": {"cpu": 1, "gpu": 1, "ram": 8, "vram": 2}, "rec": {"cpu": 2, "gpu": 2, "ram": 16, "vram": 4}}
+    assert pcfit.uplift(g, None) is g
+    u = pcfit.uplift(g, {"res": "4K", "fps": 144, "heavy": True})
+    assert u["rec"]["gpu"] == 5 and u["rec"]["vram"] == 12 and u["rec"]["ram"] == 32 and u["rec"]["cpu"] == 4
+    assert all(u["rec"][k] >= u["min"][k] for k in pcfit.KEYS) and g["rec"]["gpu"] == 2         # 원본은 그대로
+    assert main.parse_target("4K 영상 합성") == {"res": "4K", "heavy": True}
+    assert main.parse_target("배그 1440 165프레임") == {"res": "QHD", "fps": 165}
+    b1, _ = pcfit.suggest_build(["use-game"], 200 * 10000)
+    b2, _ = pcfit.suggest_build(["use-game"], 200 * 10000, {"res": "4K", "fps": 144})
+    assert pcfit.player(b2)["gpu"] >= pcfit.player(b1)["gpu"]
 
 
 if __name__ == "__main__":

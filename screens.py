@@ -7,6 +7,7 @@ from compat import CATS, CAT_LABEL, check_build, missing, parts_of, status_of, t
 import pcfit
 import wizard
 from rag import GAME_BY_ID, GAMES, GUIDE, PARTS
+from uses import USES, USE_BY_ID
 
 USAGES = ["사무/인강", "대학생", "영상편집", "게임", "코딩", "3D/디자인", "휴대성", "가성비"]
 
@@ -64,8 +65,6 @@ def welcome():
         s.text("예) “대학생인데 150만원 이하로 가벼운 노트북 추천해줘”", "caption"),
         s.text("예) “롤이랑 배그 하는데 120만원으로 PC 맞춰줘”", "caption"),
         s.text("예) “Stable Diffusion 돌릴 PC 300만원”", "caption"),
-        s.add("PerfPanel", title="예상 성능", note="예시 데이터", fps=PERF_FPS, avg=round(sum(PERF_FPS) / len(PERF_FPS)),
-              gauges=[{"label": "CPU", "pct": 64}, {"label": "GPU", "pct": 79}, {"label": "RAM", "pct": 48}]),
     ]
     return s.messages(kids)
 
@@ -118,8 +117,8 @@ def settings_view(profile, note=None):
     gids = [g["id"] for g in st.get("games") or [] if g.get("id") in GAME_BY_ID]
     lids = [i for i in st.get("local_ai") or [] if i in GAME_BY_ID]
     web = [w for w in st.get("web_ai") or [] if isinstance(w, str)]
-    game_chips = [g for g in GAMES if g["kind"] in ("game", "program") and (not g.get("source") or g["id"] in gids)]
-    local_chips = [g for g in GAMES if g["kind"] == "ai" and (not g.get("source") or g["id"] in lids)]
+    game_chips = [g for g in GAMES if g["kind"] in ("game", "program") and not g.get("generic") and (not g.get("source") or g["id"] in gids)]
+    local_chips = [g for g in GAMES if g["kind"] == "ai" and not g.get("generic") and (not g.get("source") or g["id"] in lids)]
     web_opts = WEB_AI + [w for w in web if w not in WEB_AI]
     pref = st.get("pref") if st.get("pref") in PREF_OPTIONS else "상관없음"
     s.data = {"games": gids, "extra": [], "webai": [w for w in web if w in web_opts], "webextra": [], "localai": lids,
@@ -181,46 +180,54 @@ def ask_conditions(profile, note=None):
     return s.messages([s.card(s.col(kids))])
 
 
-def ask_build_conditions(profile, note=None):
-    """PC 모드 입력 카드 한 장: 하는 게임 + 쓰는 AI + 예산 -> 버튼 하나"""
-    s = Surface()
-    titles = profile.get("titles") or default_titles(profile)
+def _pc_fields(s, profile):
+    """예산 + 내 컴퓨터(선택) 입력칸과, 그 값을 서버로 보내는 context 경로"""
     mine = profile.get("my_pc") or {}
-    # 기본 목록 + 이번에 AI가 찾아 준 게임(칩으로 미리 선택된 상태)
-    show = [g for g in GAMES if not g.get("source") or g["id"] in titles]
-    game_chips = [g for g in show if g["kind"] in ("game", "program")]
-    ai_chips = [g for g in show if g["kind"] == "ai"]
-    pre = lambda chips: [g["id"] for g in chips if g["id"] in titles]          # noqa: E731
     saved = bool(mine) and mine.get("kind") != "manual-empty"
-    s.data = {"games": pre(game_chips), "ai": pre(ai_chips), "extra": [], "save": [], "budget": default_budget(profile),
+    s.data = {"use": [profile.get("use")] if profile.get("use") else [], "budget": default_budget(profile),
               "cpu": (mine.get("cpu_text") if saved and not str(mine.get("cpu_text", "")).startswith("(") else "") or "",
               "gpu": (mine.get("gpu_text") if saved and mine.get("gpu_text") != "내장그래픽" else "") or "",
               "ram": [str(mine.get("ram") or 16)]}
-    kids = [s.add("Heading", text="내 PC 맞추기", sub="자주 하는 게임과 쓰는 AI를 고르거나 직접 입력하면, 그걸 돌릴 수 있는 PC를 맞춰 드려요.")]
-    if note:
-        kids.append(s.add("InfoAlert", message=note, tone="warning"))
     pc = [s.add("TextInput", label="CPU (예: i5-8400, 라이젠 5 3600)", placeholder="모르면 비워 두세요", value=path("/cpu")),
           s.add("TextInput", label="그래픽카드 (예: GTX 1060 6GB, RTX 3060)", placeholder="없거나 모르면 비워 두세요(내장그래픽)", value=path("/gpu")),
           s.add("ChoicePicker", label="메모리", variant="mutuallyExclusive", displayStyle="chips",
                 options=[{"label": f"{g}GB", "value": str(g)} for g in (8, 16, 32, 64)], value=path("/ram")),
           s.text("입력한 내용은 이 브라우저에만 저장돼요.", "caption")]
+    return pc, saved, {"budget": path("/budget"), "cpu": path("/cpu"), "gpu": path("/gpu"), "ram": path("/ram")}
+
+
+def ask_build_conditions(profile, note=None):
+    """PC 모드 1단계: 어떤 작업을 할 PC인지 하나 고른다(고르면 용도별 세부 질문으로) + 예산 + 내 컴퓨터(선택)"""
+    s = Surface()
+    pc, saved, ctx = _pc_fields(s, profile)
+    kids = [s.add("Heading", text="내 PC 맞추기", sub="먼저 어떤 작업을 할 PC인지 고르면, 그 작업에 맞는 질문을 드려요.")]
+    if note:
+        kids.append(s.add("InfoAlert", message=note, tone="warning"))
     kids += [
-        s.add("ChoicePicker", label="① 즐기는 게임 (여러 개 가능)", variant="multipleSelection", displayStyle="chips",
-              options=[{"label": g["name"], "value": g["id"]} for g in game_chips], value=path("/games")),
-        s.add("TagInput", label="위에 없는 게임·프로그램은 직접 입력하면 AI가 사양을 찾아와요",
-              placeholder="예: 몬스터 헌터 와일즈, 블렌더 (Enter로 추가)", value=path("/extra")),
-        s.add("ChoicePicker", label="② 내 PC에서 직접 돌릴 AI (선택)", variant="multipleSelection", displayStyle="chips",
-              options=[{"label": g["name"], "value": g["id"]} for g in ai_chips], value=path("/ai")),
-        s.text("ChatGPT처럼 웹으로 쓰는 AI는 PC 사양과 상관없어서 고르지 않아도 돼요.", "caption"),
-        s.add("BudgetInput", label="③ 예산", min=BUDGET_MIN, max=BUDGET_MAX_PC, step=10, unit="만원", value=path("/budget")),
-        s.add("Section", title="④ 내 컴퓨터 (선택) — 지금 쓰는 PC와 비교하고 싶다면", children=pc, collapsed=not saved),
+        s.add("Heading", text="1. 어떤 작업을 할 PC인가요?", variant="section"),
+        s.add("UsePicker", options=[{"label": u["label"], "value": u["id"]} for u in USES], value=path("/use"),
+              action={"event": {"name": "pick_use", "context": dict(ctx, use=path("/use"))}}),
+        s.add("BudgetInput", label="2. 예산", min=BUDGET_MIN, max=BUDGET_MAX_PC, step=10, unit="만원", value=path("/budget")),
+        s.add("Section", title="3. 내 컴퓨터 (선택) — 지금 쓰는 PC와 비교하고 싶다면", children=pc, collapsed=not saved),
     ]
-    ctx = {"games": path("/games"), "ai": path("/ai"), "extra": path("/extra"), "budget": path("/budget"),
-           "cpu": path("/cpu"), "gpu": path("/gpu"), "ram": path("/ram"), "save": path("/save")}
-    kids.append(_save_option(s, "/save"))
-    kids.append(s.row([s.button("이 조건으로 PC 맞추기", "set_build_conditions", ctx, variant="primary"),
-                       s.button("부품별로 직접 고르기", "start_wizard", ctx),
-                       s.button("내 PC로 돌아가는지만 보기", "check_my_pc", ctx)]))
+    kids.append(s.col([s.button("이 조건으로 PC 맞추기", "use_generic", dict(ctx, use=path("/use")), variant="primary"),
+                       s.button("내 PC로 돌아가는지만 보기", "check_my_pc", dict(ctx, reuse=True, use=path("/use"))),
+                       s.button("부품별로 직접 고르기", "start_wizard", dict(ctx, reuse=True, use=path("/use")))]))
+    return s.messages([s.card(s.col(kids))])
+
+
+def use_question_view(use_id, profile, note=None):
+    """용도를 고른 뒤 세부 질문. 답은 아래 채팅 입력창에 적는다."""
+    s = Surface()
+    u = USE_BY_ID[use_id]
+    asks = [f"{i}. {a}" for i, a in enumerate(u["asks"], 1)]
+    kids = [s.add("Heading", text=f"{u['label']} 작업, 이것만 알려 주세요", sub="아래 내용을 채팅 입력창에 한 번에 적거나 말해 주세요."),
+            s.add("InfoAlert", title="물어볼 내용", tone="info", message="  ".join(asks)),
+            s.text(u["example"], "caption")]
+    if note:
+        kids.append(s.add("InfoAlert", message=note, tone="info"))
+    kids.append(s.row([s.button("일반 기준으로 바로 맞추기", "use_generic", {"use": [use_id], "reuse_budget": True}, variant="primary"),
+                       s.button("다른 작업 고르기", "ask_build_conditions")]))
     return s.messages([s.card(s.col(kids))])
 
 
@@ -240,10 +247,11 @@ def my_pc_view(profile, ids, note=None):
     s = Surface()
     my = profile["my_pc"]
     kids = [s.add("Heading", text="내 PC 진단", sub=note or "내 컴퓨터로 고른 게임·AI가 어느 정도 돌아가는지 봤어요."), my_pc_card(s, my)]
-    rows = pcfit.evaluate_mine(my, ids)
+    tg = profile.get("target")
+    rows = pcfit.evaluate_mine(my, ids, tg)
     n_ok = sum(r["status"] == "rec" for r in rows)
     kids.append(s.add("RunGuide", title="내 PC로는?", rows=rows, summary=f"{len(rows)}개 중 {n_ok}개를 쾌적하게 즐길 수 있어요"))
-    plan = pcfit.upgrade_plan(my, ids)
+    plan = pcfit.upgrade_plan(my, ids, tg)
     if plan["hints"]:
         est = f" 부품 값은 대략 {plan['est_krw']:,}원부터예요." if plan["est_krw"] else ""
         kids.append(s.add("InfoAlert", title="전부 쾌적하게 하려면", tone="info",
@@ -531,9 +539,11 @@ def build_view(build, profile, note=None):
     titles = [t for t in (profile.get("titles") or []) if t in GAME_BY_ID]
     mine = profile.get("my_pc")
     if titles and P:                       # 내가 고른 게임·AI가 이 구성으로(그리고 내 PC로) 어느 정도 돌아가는지
-        rows = pcfit.evaluate_all(build, titles, mine)
+        tg = profile.get("target")
+        rows = pcfit.evaluate_all(build, titles, mine, tg)
         n_ok = sum(r["status"] == "rec" for r in rows)
-        kids.append(s.add("RunGuide", title="내 게임·AI, 이 PC로는?" + (" (내 PC와 비교)" if mine else ""), rows=rows,
+        cap = pcfit.target_caption(tg)
+        kids.append(s.add("RunGuide", title="내 게임·AI, 이 PC로는?" + (f" · {cap} 기준" if cap else "") + (" (내 PC와 비교)" if mine else ""), rows=rows,
                           summary=f"{len(rows)}개 중 {n_ok}개를 쾌적하게 즐길 수 있어요", compare=bool(mine)))
         if mine:                           # 사양 비교표: 내 PC vs 추천 PC
             q, lv = pcfit.player(build), mine

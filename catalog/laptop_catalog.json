@@ -1078,6 +1078,49 @@
         "gauges"
       ],
       "additionalProperties": false
+    },
+    "UsePicker": {
+      "description": "PC 용도 선택: 넓은 외곽선 버튼 여러 개(2열), 하나만 선택. 누르면 선택값을 value 경로에 저장하고 action을 보낸다.",
+      "properties": {
+        "component": {
+          "const": "UsePicker"
+        },
+        "id": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ]
+          }
+        },
+        "value": {
+          "type": "object"
+        },
+        "action": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "component",
+        "id",
+        "options",
+        "value",
+        "action"
+      ],
+      "additionalProperties": false
     }
   },
   "functions": {
