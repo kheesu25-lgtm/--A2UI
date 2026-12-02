@@ -1,8 +1,8 @@
 """PC 맞춤: 게임·AI 요구사양과 내 구성을 비교하고, 예산 안에서 가장 잘 돌리는 호환 구성을 찾는다.
 모두 서버 규칙(코드)으로 계산한다. 수준(1~5)과 요구사양 값은 공식 수치가 아닌 '추정'이므로 발표 전 검수/교체가 필요하다.
 """
-from compat import parts_of, total
-from rag import GAME_BY_ID, GAMES, PARTS, PART_BY_ID
+from .compat import parts_of, total
+from .rag import GAME_BY_ID, GAMES, PARTS, PART_BY_ID
 
 # 부품 수준(대략): 0 = 내장/없음
 CPU_LV = {"r5-5600": 3, "i5-13400": 3, "i5-14400f": 3, "r5-7600": 4, "r7-7700": 4, "r7-7800x3d": 5, "i7-14700k": 5}
@@ -118,7 +118,7 @@ def target_caption(target):
 
 def evaluate_all(build, ids, mine=None, target=None):
     """추천 PC 기준 평가. mine(내 PC 사양)이 있으면 같은 게임을 내 PC로 평가한 결과를 row['mine']에 붙인다."""
-    import mypc
+    from . import mypc
     rows = []
     for g in _games(ids, target):
         r = evaluate(build, g)
@@ -130,14 +130,14 @@ def evaluate_all(build, ids, mine=None, target=None):
 
 
 def evaluate_mine(mine, ids, target=None):
-    import mypc
+    from . import mypc
     q, amd = mypc.as_player(mine), bool(mine.get("amd"))
     return [evaluate_player(q, g, amd) for g in _games(ids, target)]
 
 
 def upgrade_plan(mine, ids, target=None):
     """내 PC를 고른 게임·AI 모두 '쾌적'하게 만들려면 뭘 바꿔야 하는지. 새로 사는 것과 비교할 수 있게 대략 비용도."""
-    import mypc
+    from . import mypc
     q = mypc.as_player(mine)
     need = {k: 0 for k in KEYS}
     for g in _games(ids, target):

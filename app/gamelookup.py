@@ -3,7 +3,7 @@ AI가 찾은 값은 항상 'AI 추정'으로 표시하고(출처 링크·원문 
 """
 import hashlib, json, re
 
-from rag import GAMES, GAMES_CACHE, register_game
+from .rag import GAMES, GAMES_CACHE, register_game
 
 RUBRIC = """수준표(우리 앱의 기준):
 - CPU 수준 1~5: 1=구형 4코어급, 2=Core i3/Ryzen 3급, 3=Core i5-13400/Ryzen 5 5600급, 4=Ryzen 5 7600/Core i7급, 5=Ryzen 7 7800X3D/Core i7-14700K급 이상
@@ -66,7 +66,7 @@ def _need(d, cpu_min=1):
 
 def _by_part_names(need, parts):
     """AI가 적은 부품 이름을 서버 규칙표로 수준 환산한다(AI가 매긴 수준보다 우선). 규칙에 없는 이름이면 AI 값을 그대로 둔다."""
-    import mypc
+    from . import mypc
     parts = parts if isinstance(parts, dict) else {}
     need = dict(need)
     cpu = mypc.cpu_rule(str(parts.get("cpu", "")))

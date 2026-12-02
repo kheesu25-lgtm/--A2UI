@@ -14,7 +14,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from rag import DATA, PART_BY_ID
+from .rag import DATA, PART_BY_ID
 
 API_URL = "https://openapi.naver.com/v1/search/shop.json"
 TTL = 15 * 60                      # 같은 검색은 15분간 재사용(호출 한도·속도)

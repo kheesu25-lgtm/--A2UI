@@ -1,8 +1,8 @@
 import json, os, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from fastapi.testclient import TestClient
-import main, screens as S
-from compat import check_build, status_of, total, part_status_in
+from app import main, screens as S
+from app.compat import check_build, status_of, total, part_status_in
 
 ok_build = {"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "ssd": "nvme-500", "psu": "psu-450", "case": "case-matx"}
 
@@ -74,14 +74,14 @@ def test_actions_without_llm():
 
 
 def test_guide_content_complete():
-    from rag import GUIDE, GUIDE_BY_ID
+    from app.rag import GUIDE, GUIDE_BY_ID
     assert {"overview", "cpu", "gpu", "ram", "ssd", "display", "battery", "os"} <= set(GUIDE_BY_ID)
     for g in GUIDE:   # 모든 주제에: 역할, 서로의 영향, 구매 판단이 있어야 한다
         assert g["one_line"] and g["role"] and g["buying"] and len(g["affects"]) >= 3, g["id"]
 
 
 def test_guide_screens_and_actions():
-    from rag import GUIDE
+    from app.rag import GUIDE
     valid_stream(S.guide_menu())
     for g in GUIDE:
         valid_stream(S.guide_topic(g))
@@ -96,7 +96,7 @@ def test_guide_screens_and_actions():
 
 
 def test_spec_rows_match_usage():
-    from rag import LAPTOP_BY_ID
+    from app.rag import LAPTOP_BY_ID
     gram = LAPTOP_BY_ID["lg-gram-16"]          # 내장그래픽 초경량
     tone = {r["label"]: r["tone"] for r in S.spec_rows(gram, {"usage": ["영상편집"]})}
     assert tone["그래픽"] == "warn" and tone["무게"] == "good"            # 영상편집이면 내장그래픽 경고
@@ -110,7 +110,7 @@ def test_spec_rows_match_usage():
 
 
 def test_fit_score_follows_usage():
-    from rag import LAPTOP_BY_ID
+    from app.rag import LAPTOP_BY_ID
     gram, tuf = LAPTOP_BY_ID["lg-gram-16"], LAPTOP_BY_ID["asus-tuf-a15"]
     campus = {"usage": ["대학생"]}
     assert S.fit(gram, campus)["score"] > S.fit(tuf, campus)["score"]       # 가벼운 노트북이 대학생에게 유리
@@ -129,7 +129,7 @@ def test_fit_score_follows_usage():
 
 
 def test_recommend_sorted_by_fit_with_gauges():
-    from rag import LAPTOP_BY_ID
+    from app.rag import LAPTOP_BY_ID
     prof = {"usage": ["대학생"]}
     msgs = S.recommend([(LAPTOP_BY_ID["asus-tuf-a15"], "r", 0.5), (LAPTOP_BY_ID["lg-gram-16"], "r", 0.4)], prof)
     valid_stream(msgs)
@@ -142,7 +142,7 @@ def test_recommend_sorted_by_fit_with_gauges():
 
 
 def test_recommend_has_spec_explain():
-    from rag import LAPTOP_BY_ID
+    from app.rag import LAPTOP_BY_ID
     msgs = S.recommend([(LAPTOP_BY_ID["lg-gram-16"], "r", 0.5), (LAPTOP_BY_ID["asus-tuf-a15"], "r", 0.4)], {"usage": ["게임"]})
     valid_stream(msgs)
     assert json.dumps(msgs, ensure_ascii=False).count("SpecExplain") == 2
@@ -174,7 +174,7 @@ def test_budget_input_range():
     comps = S.ask_conditions({})[1]["updateComponents"]["components"]
     b = next(c for c in comps if c["component"] == "BudgetInput")
     assert (b["min"], b["max"], b["unit"]) == (50, 600, "만원")
-    from rag import LAPTOPS
+    from app.rag import LAPTOPS
     assert max(l["price_krw"] for l in LAPTOPS) <= b["max"] * 10000        # 가장 비싼 샘플도 범위 안
 
 
@@ -248,7 +248,7 @@ def _fake_gen(text, calls):
 
 
 def test_mypc_rules():
-    import mypc
+    from app import mypc
     assert mypc.gpu_rule("GTX 1060 6GB") == (1, 6, False)
     assert mypc.gpu_rule("RTX 4070 Super")[0] == 4 and mypc.gpu_rule("rtx 3060")[0] == 3
     assert mypc.gpu_rule("RX 7800 XT")[2] is True and mypc.gpu_rule("인텔 내장그래픽")[0] == 0
@@ -263,8 +263,8 @@ def test_gamelookup_validation_and_cache():
     import pathlib
     import tempfile
 
-    import gamelookup as gl
-    import rag
+    from app import gamelookup as gl
+    from app import rag
     tmp_path = pathlib.Path(tempfile.mkdtemp())
     bad = {"found": True, "name": "테스트게임", "kind": "weird", "min": {"cpu": 9, "gpu": -3, "ram": 999, "vram": "x"},
            "rec": {"cpu": 1, "gpu": 0, "ram": 4, "vram": 0}}
@@ -300,8 +300,8 @@ def test_gamelookup_validation_and_cache():
 
 
 def test_run_guide_mine_vs_recommended():
-    import mypc
-    import pcfit
+    from app import mypc
+    from app import pcfit
     mine = mypc.parse_my_pc("i5-8400", "GTX 1060 6GB", 16)                   # 낡은 PC
     build, ok = pcfit.suggest_build(["lol", "cyberpunk"], 200 * 10000)
     rows = pcfit.evaluate_all(build, ["lol", "cyberpunk"], mine)
@@ -360,7 +360,7 @@ def test_restart_keeps_saved_my_pc():
 
 
 def test_settings_screen_and_actions():
-    import screens
+    from app import screens
     st0 = main.new_state()
     v = screens.settings_view(st0["profile"]); valid_stream(v)
     v2 = screens.settings_details_view(st0["profile"], ["game"]); valid_stream(v2)
@@ -387,7 +387,7 @@ def test_settings_screen_and_actions():
 
 
 def test_settings_two_step_uses_and_programs():
-    import screens
+    from app import screens
     c = TestClient(main.app)
     v1 = screens.settings_view({}); valid_stream(v1)
     assert "다음: 세부 설정" in json.dumps(v1, ensure_ascii=False) and "게임" in json.dumps(v1, ensure_ascii=False)
@@ -402,7 +402,7 @@ def test_settings_two_step_uses_and_programs():
 
 
 def test_settings_prefill_cards_and_save_from_cards():
-    import screens
+    from app import screens
     prof = {"settings": {"games": [{"id": "lol", "name": "리그 오브 레전드"}], "local_ai": ["sd"], "budget_man": 220, "pref": "배터리가 중요해요"}}
     pc = screens.ask_build_conditions(prof)[2]["updateDataModel"]["value"]
     assert pc["budget"] == 220 and pc["use"] == []                                           # PC 카드: 예산은 설정값으로 미리 채워짐
@@ -433,8 +433,8 @@ def test_settings_survive_restart_and_reach_ai_note():
 
 
 def test_wizard_options_follow_compatibility():
-    import wizard
-    from compat import CATS, check_build
+    from app import wizard
+    from app.compat import CATS, check_build
     prof = {"titles": ["cyberpunk"], "budget_man": 300}
     o0 = wizard.options({}, "cpu", prof, 0)
     assert not any(x["disabled"] for x in o0)                                  # 첫 단계는 전부 고를 수 있다(내장그래픽 경고로 막지 않음)
@@ -462,8 +462,8 @@ def test_wizard_options_follow_compatibility():
 
 
 def test_wizard_apply_and_auto_fill():
-    import wizard
-    from compat import CATS, check_build, missing
+    from app import wizard
+    from app.compat import CATS, check_build, missing
     assert wizard.apply_choice({}, 0, "b650m")[1]                              # 단계에 안 맞는 부품(메인보드를 CPU 자리에)
     assert wizard.apply_choice({}, 0, ["x"])[1] and wizard.apply_choice({}, 0, None)[1]       # 이상한 입력
     assert wizard.apply_choice({"cpu": "r5-7600"}, 1, "b550m")[1]              # 호환 안 되는 선택은 거절
@@ -518,7 +518,7 @@ def test_wizard_flow_through_actions():
 
 
 def test_wizard_entry_points_and_restart():
-    import screens
+    from app import screens
     cond = json.dumps(screens.ask_build_conditions({}))
     assert "start_wizard" in cond                                               # 조건 카드의 '부품별로 직접 고르기'
     bv = json.dumps(screens.build_view({"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "ssd": "nvme-1t", "psu": "psu-450", "case": "case-matx"}, {}), ensure_ascii=False)
@@ -529,9 +529,9 @@ def test_wizard_entry_points_and_restart():
 
 
 def test_case_images_only_on_case_cards():
-    import screens
-    from compat import CATS
-    from rag import PARTS
+    from app import screens
+    from app.compat import CATS
+    from app.rag import PARTS
     kinds = {p["id"] for p in PARTS if p["category"] == "case"}
     assert kinds == {"case-itx", "case-compact", "case-matx", "case-atx"}        # 앱의 케이스 그림 목록과 같아야 한다
     full = {"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "gpu": "rtx4060", "ssd": "nvme-1t", "psu": "psu-650"}
@@ -554,7 +554,7 @@ def test_case_images_only_on_case_cards():
 
 
 def test_home_uses_crt_components():
-    import screens
+    from app import screens
     msgs = screens.welcome()
     valid_stream(msgs)
     comps = {c["id"]: c for c in msgs[1]["updateComponents"]["components"]}
@@ -596,7 +596,7 @@ def test_prices_parse_and_match(tmp=None):
     import pathlib
     import tempfile
 
-    import prices
+    from app import prices
     prices._cache.clear()
     prices.HISTORY = pathlib.Path(tempfile.mkdtemp()) / "h.json"
     items = [_item("AMD <b>라이젠5</b> 7600 정품", 300000, "A몰"), _item("AMD 라이젠5 7600X 정품", 250000, "B몰"),
@@ -619,7 +619,7 @@ def test_prices_compare_build_cache_and_history():
     import pathlib
     import tempfile
 
-    import prices
+    from app import prices
     prices._cache.clear()
     prices.HISTORY = pathlib.Path(tempfile.mkdtemp()) / "h.json"
     os.environ["NAVER_CLIENT_ID"], os.environ["NAVER_CLIENT_SECRET"] = "id-x", "secret-x"
@@ -645,7 +645,7 @@ def test_price_actions_and_errors():
     import pathlib
     import tempfile
 
-    import prices
+    from app import prices
     prices._cache.clear()
     prices.HISTORY = pathlib.Path(tempfile.mkdtemp()) / "h.json"
     c = TestClient(main.app)
@@ -691,7 +691,7 @@ def test_no_key_message():
 
 
 def test_use_flow_pick_question_answer_generic():
-    import pcfit, uses
+    from app import pcfit, uses
     c = TestClient(main.app)
     base = {"budget": 150, "cpu": "", "gpu": "", "ram": ["16"]}
     card = json.dumps(S.ask_build_conditions({}), ensure_ascii=False)
@@ -711,7 +711,7 @@ def test_use_flow_pick_question_answer_generic():
 
 
 def test_target_raises_requirements():
-    import pcfit
+    from app import pcfit
     g = {"id": "x", "kind": "game", "name": "x", "min": {"cpu": 1, "gpu": 1, "ram": 8, "vram": 2}, "rec": {"cpu": 2, "gpu": 2, "ram": 16, "vram": 4}}
     assert pcfit.uplift(g, None) is g
     u = pcfit.uplift(g, {"res": "4K", "fps": 144, "heavy": True})

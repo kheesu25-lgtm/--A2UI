@@ -2,12 +2,12 @@
 import os
 import re
 
-from a2ui import Surface, path
-from compat import CATS, CAT_LABEL, check_build, missing, parts_of, status_of, total, part_status_in
-import pcfit
-import wizard
-from rag import GAME_BY_ID, GAMES, GUIDE, PARTS
-from uses import USES, USE_BY_ID
+from .a2ui import Surface, path
+from .compat import CATS, CAT_LABEL, check_build, missing, parts_of, status_of, total, part_status_in
+from . import pcfit
+from . import wizard
+from .rag import GAME_BY_ID, GAMES, GUIDE, PARTS
+from .uses import USES, USE_BY_ID
 
 USAGES = ["사무/인강", "대학생", "영상편집", "게임", "코딩", "3D/디자인", "휴대성", "가성비"]
 

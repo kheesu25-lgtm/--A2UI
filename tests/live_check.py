@@ -2,7 +2,7 @@
 import json, sys, time, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from fastapi.testclient import TestClient
-import main
+from app import main
 
 c = TestClient(main.app)
 print("model:", main.MODEL, "| 임베딩 사용:", main.laptop_rag.emb is not None)

@@ -1,5 +1,5 @@
 """PC 조립 호환성 검사와 견적 합계 (모델이 아니라 서버 함수가 계산한다)."""
-from rag import PART_BY_ID
+from .rag import PART_BY_ID
 
 CATS = ["cpu", "mb", "ram", "gpu", "ssd", "psu", "case"]
 CAT_LABEL = {"cpu": "CPU", "mb": "메인보드", "ram": "메모리", "gpu": "그래픽카드",

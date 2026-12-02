@@ -11,16 +11,16 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-load_dotenv()
-import gamelookup  # noqa: E402
-import mypc  # noqa: E402
-import pcfit  # noqa: E402
-import prices  # noqa: E402
-import screens as S  # noqa: E402
-import wizard  # noqa: E402
-from compat import CATS, CAT_LABEL, check_build, missing, parts_of, total  # noqa: E402
-from uses import USE_BY_ID, USES
-from rag import (GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+from . import gamelookup  # noqa: E402
+from . import mypc  # noqa: E402
+from . import pcfit  # noqa: E402
+from . import prices  # noqa: E402
+from . import screens as S  # noqa: E402
+from . import wizard  # noqa: E402
+from .compat import CATS, CAT_LABEL, check_build, missing, parts_of, total  # noqa: E402
+from .uses import USE_BY_ID, USES
+from .rag import (GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
                  guide_text, laptop_text, part_text)
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
@@ -738,12 +738,12 @@ def chat(req: ChatReq):
 
 @app.get("/catalog.json")
 def catalog():
-    return FileResponse(Path(__file__).parent / "catalog" / "laptop_catalog.json")
+    return FileResponse(Path(__file__).resolve().parent.parent / "catalog" / "laptop_catalog.json")
 
 
 @app.get("/")
 def index():
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
+    return FileResponse(Path(__file__).resolve().parent.parent / "static" / "index.html")
 
 
-app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent.parent / "static"), name="static")

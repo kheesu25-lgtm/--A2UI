@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-DATA = Path(__file__).parent / "data"
+DATA = Path(__file__).resolve().parent.parent / "data"
 LAPTOPS = json.loads((DATA / "laptops.json").read_text(encoding="utf-8"))
 PARTS = json.loads((DATA / "parts.json").read_text(encoding="utf-8"))
 GAMES = json.loads((DATA / "games.json").read_text(encoding="utf-8"))

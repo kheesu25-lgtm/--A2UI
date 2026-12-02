@@ -1,9 +1,9 @@
 """PC를 부품별로 하나씩 고르는 흐름(CPU -> 메인보드 -> 메모리 -> 그래픽 -> 저장장치 -> 파워 -> 케이스)의 후보 계산.
 호환성·게임 영향·예산은 모두 서버 규칙으로 계산한다(AI 호출 없음).
 """
-from compat import CATS, CAT_LABEL, check_build, total
-from rag import GAME_BY_ID, PART_BY_ID, PARTS
-import pcfit
+from .compat import CATS, CAT_LABEL, check_build, total
+from .rag import GAME_BY_ID, PART_BY_ID, PARTS
+from . import pcfit
 
 GPU_NONE = "none"                       # '그래픽카드 없이(내장그래픽)' 선택지의 id
 GPU_IDX = CATS.index("gpu")
