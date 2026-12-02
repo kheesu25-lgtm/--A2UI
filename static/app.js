@@ -185,7 +185,7 @@ const CATALOG = {
     add.onclick = push; i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); push(); } });
     row.append(i, add); w.append(lab, row, chips, el('div', 'a-text caption', '최대 3개까지 한 번에 찾아와요.')); paint(); return w;
   },
-  /* 도메인 커스텀: 부품별 최저가 비교(쇼핑 검색 결과). 링크는 https만, 새 창으로 */
+  /* 도메인 커스텀: 부품별 최저가 비교(쇼핑 검색 결과, 막대그래프 없이 목록만). 링크는 https만, 새 창으로 */
   PriceCompare: c => {
     const d = el('div', 'a-card pricecmp'), won2 = n => Number(n).toLocaleString('ko-KR') + '원';
     const head = el('div', 'a-text', c.found
@@ -193,18 +193,6 @@ const CATALOG = {
       : '가격이 확인된 부품이 없어요.');
     if (c.found) head.append(el('b', 'price', won2(c.total)));
     d.append(head);
-    const withOffers = (c.rows || []).filter(r => (r.offers || []).length);
-    if (withOffers.length) {                           // 같은 부품의 판매가를 0원부터 해당 부품의 최고 비교가까지 막대로 (부품별 눈금은 독립)
-      const chart = el('div', 'pc-chart'); chart.setAttribute('role', 'img'); chart.setAttribute('aria-label', '쇼핑몰별 가격 막대 그래프');
-      chart.append(el('div', 'pc-cap', '쇼핑몰 가격 · 0원 기준'));
-      withOffers.forEach(r => {
-        const g = el('div', 'pc-grp'); g.append(el('div', 'pc-part', r.label)); const mx = Math.max(...r.offers.map(o => o.price)), lo = Math.min(...r.offers.map(o => o.price));
-        r.offers.forEach((o, i) => { const b = el('div', 'pc-bar' + (o.price === lo ? ' low' : '')), tr = el('div', 'trk'), fl = el('div', 'fl'); fl.style.width = Math.round(o.price / mx * 100) + '%'; tr.append(fl);
-          b.append(el('span', '', String.fromCharCode(65 + i)), tr, el('span', 'v', o.price + ' KRW')); g.append(b); });
-        chart.append(g);
-      });
-      d.append(chart);
-    }
     (c.rows || []).forEach(r => {
       const row = el('div', 'pc-row'), top = el('div', 'top');
       const nm = el('div'); nm.append(el('div', 'cat', r.label), el('div', 'nm', r.name)); top.append(nm);
@@ -216,10 +204,12 @@ const CATALOG = {
       if (r.status === 'skipped') row.append(el('div', 'a-text caption', '제품마다 달라서 비교에서 제외했어요.'));
       else if (r.status === 'nomatch') row.append(el('div', 'a-text caption', '같은 사양의 상품을 찾지 못했어요.'));
       else if (r.status === 'error') row.append(el('div', 'a-text caption', '조회하지 못했어요.'));
+      const more = document.createElement('details'); more.className = 'pc-more';     // 판매처 목록은 접어 둔다
+      if ((r.offers || []).length) { more.append(el('summary', '', '판매처 ' + r.offers.length + '곳 보기')); row.append(more); }
       (r.offers || []).forEach((o, i) => {
         const line = el('div', 'pc-offer'); line.append(el('span', '', (i === 0 ? '최저 ' : '') + o.mall), el('span', 'price2', won2(o.price)));
         if (/^https:\/\//.test(o.link)) { const a = document.createElement('a'); a.href = o.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = '보기 ↗'; line.append(a); }
-        row.append(line);
+        more.append(line);
       });
       d.append(row);
     });
