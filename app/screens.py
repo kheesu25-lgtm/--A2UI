@@ -683,8 +683,7 @@ def build_view(build, profile, note=None):
             cards.append(s.add("PartCard", category=CAT_LABEL[c], name="미선택", price=0, spec="",
                                status="warn", actionLabel="고르기",
                                action={"event": {"name": "change_part", "context": {"category": c}}}))
-    kids.append(s.add("Heading", text="구성 부품", sub="‘바꾸기’로 호환되는 다른 부품을 고를 수 있어요.", variant="section"))
-    kids.append(s.list(cards))
+    kids.append(s.add("Section", title=f"구성 부품 {len(cards)}개 보기 · 바꾸기", children=[s.list(cards)], collapsed=True))   # 길어지지 않게 접어 둔다
     kids.append(s.add("Heading", text="가격", variant="section"))
     kids.append(s.add("PriceSummary", title="부품 합계", currency="KRW", total=tot,
                       items=[{"label": f"{CAT_LABEL[c]} · {p['name']}", "amount": p["price_krw"]}

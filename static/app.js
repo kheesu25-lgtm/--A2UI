@@ -514,7 +514,7 @@ function dispatchAction(sid, comp, label) {
 }
 
 async function send(payload, userLabel) {
-  if (busy) return; speechSynthesis.cancel();
+  if (busy) return; if (reveal) reveal.flush(); speechSynthesis.cancel();
   if (userLabel) bubble('user', userLabel);
   busy = true; ctrl = new AbortController(); const g = gen;   // 새 채팅 이후엔 이전 요청의 결과를 버린다
   const wait = bubble('bot wait', ''); const dots = el('span', 'dots'); dots.innerHTML = '<span></span><span></span><span></span>';
@@ -552,20 +552,44 @@ function render(d, payload, userLabel) {
   if (d.clear_settings) clearSettings();
   const u = payload.message || (payload.action && (payload.action.userMessage || userLabel)) || '';
   if (u) history.push({ role: 'user', text: u });
-  const turn = newTurn();
+  const turn = newTurn(), steps = [];
   if (d.speech) {
     history.push({ role: 'model', text: d.speech });
     // 같은 문장이 화면(카드)에도 그대로 들어 있으면 말풍선은 한 번만 보여 준다(소리는 그대로 읽는다)
     const dup = JSON.stringify(d.messages || []).includes(JSON.stringify(d.speech).slice(1, -1));
-    if (!dup) bubble('bot', d.speech, turn);
+    if (!dup) splitSpeech(d.speech).forEach(t => steps.push(() => bubble('bot', t, turn)));
     speak(d.speech);
   }
-  (d.messages || []).forEach(handleMessage);
-  // 새 응답은 맨 아래가 아니라 '처음'부터 보이게 한다
-  requestAnimationFrame(() => log.scrollTo({ top: Math.max(0, log.scrollTop + turn.getBoundingClientRect().top - log.getBoundingClientRect().top - 8), behavior: 'smooth' }));
+  if ((d.messages || []).length) steps.push(() => d.messages.forEach(handleMessage));
+  playSteps(turn, steps);
 }
 
-function sendText(t) { t = (t || txt.value).trim(); if (!t) return; txt.value = ''; send({ message: t }, t); }
+/* 답변은 한꺼번에 쏟지 않고 짧게 끊어, 사이에 틈을 두고 보여 준다. 그동안에도 입력할 수 있고,
+   새로 보내면 남은 부분은 바로 마저 보여 준다. */
+const STEP_FIRST = 450, STEP_GAP = 1100;
+let reveal = null;
+function splitSpeech(t) {
+  const s = String(t).split(/(?<=[.!?])\s+/).filter(Boolean);
+  return s.length > 1 ? [s[0], s.slice(1).join(' ')] : s;
+}
+function showStart(turn) {      // 새 응답은 맨 아래가 아니라 '처음'부터 보이게 한다
+  requestAnimationFrame(() => log.scrollTo({ top: Math.max(0, log.scrollTop + turn.getBoundingClientRect().top - log.getBoundingClientRect().top - 8), behavior: 'smooth' }));
+}
+function playSteps(turn, steps) {
+  const typing = el('div', 'typing'); typing.setAttribute('aria-hidden', 'true'); typing.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
+  const job = { timer: 0, i: 0 };
+  const one = () => { typing.remove(); steps[job.i++](); showStart(turn); };
+  const next = delay => {
+    if (job.i >= steps.length) { reveal = null; return; }
+    turn.append(typing);
+    job.timer = setTimeout(() => { one(); next(STEP_GAP); }, delay);
+  };
+  job.flush = () => { clearTimeout(job.timer); while (job.i < steps.length) one(); reveal = null; };
+  job.cancel = () => { clearTimeout(job.timer); typing.remove(); reveal = null; };
+  reveal = job; showStart(turn); next(STEP_FIRST);
+}
+
+function sendText(t) { t = (t || txt.value).trim(); if (!t) return; if (busy) { txt.value = t; return; } txt.value = ''; send({ message: t }, t); }   // 답을 기다리는 중이면 쓴 글을 지우지 않는다
 $('go').onclick = () => sendText();
 txt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendText(); });
 
@@ -605,6 +629,7 @@ function start() {
     .catch(() => bubble('bot', '서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요.'));
 }
 function newChat() {
+  if (reveal) reveal.cancel();
   gen++; if (ctrl) ctrl.abort();                   // 진행 중인 요청 취소
   speechSynthesis.cancel();                        // 읽는 중이던 음성 중지
   if (rec && mic.classList.contains('rec')) { try { rec.abort(); } catch (e) {} }

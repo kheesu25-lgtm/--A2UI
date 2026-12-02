@@ -303,3 +303,11 @@ details.sec[hidden]{display:none}
 
 /* 어플 이름: 버튼이 아니라 계측기 패널에 새긴 글자(버튼 밖 인쇄 라벨) */
 .brand{flex:1;min-width:0;text-align:center;white-space:nowrap;font:700 12px var(--f-ui);letter-spacing:.16em;color:#4a514f;text-shadow:0 1px 0 #fff;user-select:none;cursor:default}
+
+/* 대화 사이의 틈: 묶음 간격을 넓히고, 새로 나타나는 말·카드는 부드럽게 올라온다 */
+.turn{margin:26px 0;gap:16px}
+#log>.bubble.user{margin-top:28px}
+.turn>*{animation:rise .35s ease both}
+.typing{padding:2px}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.turn>*{animation:none}}

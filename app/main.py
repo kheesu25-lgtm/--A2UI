@@ -40,20 +40,19 @@ guide_rag = Retriever(client, GUIDE, guide_text, "guide")
 
 SYSTEM = """당신은 한국어 노트북 견적/PC 조립 상담 에이전트입니다. 사용자의 말에서 의도를 파악해 JSON 하나만 출력합니다.
 {
- "speech": "TTS로 읽을 1~3문장 구어체(마크다운/이모지 금지, 금액은 '189만 원'처럼)",
+ "speech": "TTS로 읽을 1~2문장, 합쳐 80자 안팎의 짧은 구어체(마크다운/이모지 금지, 금액은 '189만 원'처럼)",
  "action": "ask_mode | ask_usage | ask_budget | recommend | build_suggest | explain | answer",
  "topic": "explain일 때만: overview(부품끼리 영향/구매 기준)|cpu|gpu|ram|ssd|display|battery(배터리·무게)|os(윈도우·맥·ARM)",
  "profile": {"mode": "laptop|build|null", "usage": ["사무/인강","대학생","영상편집","게임","코딩","3D/디자인","휴대성","가성비" 중 해당하는 것], "budget_man": 정수(만원)|null, "prefs": "무게/배터리/브랜드 등 선호 요약|null", "games": ["PC 모드에서 사용자가 말한 게임·프로그램 이름(말한 그대로, 없으면 빈 배열)"]},
- "picks": [{"id": "<노트북 후보 id>", "reason": "초보자도 이해하는 쉬운 말로, 사용자의 용도와 스펙을 연결한 이유 한 줄(예: '영상편집이라 RAM 32GB와 외장그래픽이 중요한데 둘 다 갖췄어요')"}],
- "build": {"cpu":"id","mb":"id","ram":"id","gpu":"id 또는 null","ssd":"id","psu":"id","case":"id"}
+ "picks": [{"id": "<노트북 후보 id>", "reason": "초보자도 이해하는 쉬운 말로, 사용자의 용도와 스펙을 연결한 이유 한 줄(예: '영상편집이라 RAM 32GB와 외장그래픽이 중요한데 둘 다 갖췄어요')"}]
 }
 규칙:
 - profile에는 이번 대화에서 새로 알게 된 값만 채우고, 모르면 null/빈 배열. [현재 프로필]은 이미 알고 있는 값입니다.
 - 모드(노트북/조립)가 불명확하면 ask_mode, 용도를 모르면 ask_usage, 예산을 모르면 ask_budget. 한 번에 하나만.
 - 모드가 laptop이고 용도·예산을 알면 recommend: picks에 [노트북 후보]의 id만 2~3개(예산 이내 우선). 후보에 없는 모델·스펙·가격을 절대 만들지 마세요.
-- 모드가 build이고 용도·예산을 알면 build_suggest: [부품 후보]의 id만 써서 서로 호환되는 구성을 고르세요(소켓 일치, 메모리 DDR 규격 일치, 보드 폼팩터가 케이스에 맞음, 파워 용량 충분, 내장그래픽 없는 CPU는 gpu 필수). 내장그래픽 CPU의 사무용이면 gpu는 null.
+- 모드가 build이고 할 작업(게임·프로그램)과 예산을 알면 build_suggest: 부품은 고르거나 말하지 마세요. 구성·호환·가격은 서버가 규칙으로 계산해 화면에 보여줍니다. 사용자가 말한 게임·프로그램 이름만 profile.games에 담으세요.
 - 사용자가 부품이 뭔지, 스펙이 무슨 뜻인지, 부품끼리 어떤 영향인지, 뭘 봐야 하는지 물으면 explain + topic. 설명 본문은 서버가 가진 가이드를 쓰니 speech에는 한 줄 소개만 하세요.
-- speech로 추천을 설명할 때는 가장 중요한 부품 한두 개와 그 이유, 포기한 점(예: 무게·배터리)을 쉬운 말로 짚어 주세요. 전문 용어는 풀어 쓰세요.
+- speech는 짧게 끊어 말하세요. 추천 설명은 가장 중요한 이유 한 가지만 쉬운 말로 짚고, 자세한 내용은 화면 카드에 맡기세요. 긴 나열은 하지 말고 사용자가 이어서 말할 수 있게 두세요.
 - [내 설정(참고용)]은 사용자가 저장해 둔 취향일 뿐이에요. 이번 발화에서 말하지 않은 조건을 단정하지 말고, 필요하면 '저장해 둔 설정 기준으로'라고 밝히세요.
 - 일반 질문이나 잡담은 answer로 짧게 답하되, 데이터에 없는 내용은 모른다고 하세요.
 - 사용자가 '더 가볍게', '배터리 중시'처럼 조건을 바꾸면 prefs를 갱신하고 다시 recommend 하세요.
@@ -86,6 +85,15 @@ def new_state():
             "build": {}, "cart": [], "last_quote": None, "wizard": None}
 
 
+def brief(text, sentences=2, limit=120):
+    """AI 답변을 짧게: 앞의 두 문장까지만. 너무 길면 한 문장만 남긴다."""
+    parts = [x for x in re.split(r"(?<=[.!?])\s+", str(text or "").strip()) if x]
+    out = " ".join(parts[:sentences])
+    if len(out) > limit and parts:
+        out = parts[0]
+    return out[:limit * 2]
+
+
 def pack(speech, messages, state):
     return {"speech": speech, "messages": messages, "state": state}
 
@@ -102,10 +110,9 @@ def call_llm(message, history, state, laptops, parts, specs=""):
     from google.genai import types
     cand_l = [{k: l[k] for k in ("id", "brand", "name", "cpu", "gpu", "ram_gb", "ssd_gb", "weight_kg",
                                  "battery", "price_krw", "tags", "note")} for l in laptops]
-    cand_p = [{k: v for k, v in p.items() if k not in ("note",)} | {"note": p["note"]} for p in parts]
     ctx = (f"[현재 프로필]\n{json.dumps(state['profile'], ensure_ascii=False)}\n\n"
            f"[노트북 후보]\n{json.dumps(cand_l, ensure_ascii=False)}\n\n"
-           f"[부품 후보]\n{json.dumps(cand_p, ensure_ascii=False)}{settings_note(state['profile'])}{specs_note(specs)}\n\n[사용자 발화]\n{message}")
+           f"{settings_note(state['profile'])}{specs_note(specs)}\n\n[사용자 발화]\n{message}")
     contents = [types.Content(role=t.role, parts=[types.Part(text=t.text)]) for t in history[-8:]]
     contents.append(types.Content(role="user", parts=[types.Part(text=ctx)]))
     cfg = types.GenerateContentConfig(system_instruction=SYSTEM + ("" if S.build_enabled() else NO_BUILD_NOTE),
@@ -313,8 +320,7 @@ def handle_llm(message, req, state):
         return compare_pcs(state)
     hits = specs.find_by_model(message) if specs.is_ask(message) else []
     if hits:                                       # 모델명을 말하며 물으면 사양 자료에서 바로 찾아 보여 준다
-        names = ", ".join(d["title"] for d in hits[:2])
-        return pack(f"{names} 사양을 찾았어요. 다나와 인기순 자료 기준이에요.", S.spec_cards(hits), state)
+        return pack("사양을 찾았어요. 아래 카드를 확인해 보세요.", S.spec_cards(hits), state)
     if client is None:
         return pack("API 키가 설정되지 않았어요.", S.error_view(".env 파일에 GEMINI_API_KEY를 설정하고 서버를 다시 시작해 주세요."), state)
     p = state["profile"]
@@ -345,7 +351,7 @@ def handle_llm(message, req, state):
         print(f"[fallback] AI 없이 응답: {type(ex).__name__} {getattr(ex, 'code', None)}")
         return fallback_reply(message, state, q, budget)
     merge_profile(state, d.get("profile"))
-    speech = str(d.get("speech", ""))[:400]
+    speech = brief(d.get("speech", ""))
     act = d.get("action", "answer")
     if not S.build_enabled():              # 조립 모드는 이후 업데이트: 항상 노트북 흐름
         p["mode"] = "laptop"
