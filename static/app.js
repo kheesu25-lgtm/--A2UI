@@ -445,7 +445,7 @@ function bubble(cls, t, parent) { const b = el('div', 'bubble ' + cls, t); (pare
 function dispatchAction(sid, comp, label) {
   const s = surfaces[sid], ev = comp.action && comp.action.event; if (!s || !ev) return;
   const ctxVals = resolve(s, ev.context || {});
-  const tabOf = { restart: 'home', guide_menu: 'guide', show_guide: 'guide', show_my_pc: 'mypc', show_settings: 'mypc', save_settings: 'mypc', clear_settings: 'mypc', ask_build_conditions: 'pc', pick_use: 'pc', use_generic: 'pc', set_build_conditions: 'pc', check_my_pc: 'pc', start_wizard: 'pc', wizard_pick: 'pc', wizard_back: 'pc', wizard_goto: 'pc', wizard_auto: 'pc' };
+  const tabOf = { restart: 'home', guide_menu: 'guide', show_guide: 'guide', show_my_pc: 'mypc', show_settings: 'mypc', settings_details: 'mypc', save_settings: 'mypc', clear_settings: 'mypc', ask_build_conditions: 'pc', pick_use: 'pc', use_generic: 'pc', set_build_conditions: 'pc', check_my_pc: 'pc', start_wizard: 'pc', wizard_pick: 'pc', wizard_back: 'pc', wizard_goto: 'pc', wizard_auto: 'pc' };
   if (ev.name === 'set_mode') setTab(ctxVals.mode === 'build' ? 'pc' : 'laptop'); else if (tabOf[ev.name]) setTab(tabOf[ev.name]);
   const action = { name: ev.name, surfaceId: sid, sourceComponentId: comp.id, timestamp: new Date().toISOString(), context: ctxVals };
   if (ev.userMessage) action.userMessage = ev.userMessage;

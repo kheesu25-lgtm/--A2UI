@@ -398,24 +398,45 @@ def collect_settings(ctx, state):
     def lst(k):
         v = ctx.get(k)
         return v if isinstance(v, list) else []
+    has_uses = isinstance(ctx.get("uses"), list)                   # 2단계 화면에서 온 저장이면 고른 작업만 남긴다
+    uses = [u for u in lst("uses") if u in USE_BY_ID]
     ids = [i for i in lst("games") if isinstance(i, str) and i in GAME_BY_ID and GAME_BY_ID[i]["kind"] in ("game", "program")]
     ids += resolve_names(lst("extra"), notes)
-    ids = [i for i in dict.fromkeys(ids) if GAME_BY_ID[i]["kind"] in ("game", "program")]
+    ids = [i for i in dict.fromkeys(ids) if GAME_BY_ID[i]["kind"] in ("game", "program") and not GAME_BY_ID[i].get("generic")]
+    programs = {}
+    for u in uses:
+        if u in ("game", "ai"):
+            continue
+        pids = [i for i in lst("keep_" + u) if isinstance(i, str) and i in GAME_BY_ID and GAME_BY_ID[i]["kind"] == "program"]
+        pids += resolve_names(lst("extra_" + u), notes)
+        pids = [i for i in dict.fromkeys(pids) if i in GAME_BY_ID and not GAME_BY_ID[i].get("generic")]
+        if pids:
+            programs[u] = [{"id": i, "name": GAME_BY_ID[i]["name"]} for i in pids]
+    if has_uses and "game" not in uses:
+        ids = []
     web = [w for w in (_clean_name(x) for x in lst("webai") + lst("webextra")) if w]
-    local = [i for i in dict.fromkeys(lst("localai")) if isinstance(i, str) and i in GAME_BY_ID and GAME_BY_ID[i]["kind"] == "ai"]
+    local = [i for i in dict.fromkeys(lst("localai")) if isinstance(i, str) and i in GAME_BY_ID and GAME_BY_ID[i]["kind"] == "ai" and not GAME_BY_ID[i].get("generic")]
+    if has_uses and "ai" not in uses:
+        local = []
     try:
         budget = max(10, min(2000, int(float(ctx.get("budget")))))
     except (TypeError, ValueError):
         budget = old.get("budget_man")
     pref = lst("pref")[0] if lst("pref") else None
     return {"games": [{"id": i, "name": GAME_BY_ID[i]["name"]} for i in ids], "web_ai": list(dict.fromkeys(web))[:10],
-            "local_ai": local, "budget_man": budget, "pref": pref if pref in S.PREF_TEXT else None}, notes
+            "local_ai": local, "budget_man": budget, "pref": pref if pref in S.PREF_TEXT else None,
+            **({"uses": uses, "programs": programs} if has_uses else {})}, notes
 
 
 def settings_note(profile):
     """AI에게 줄 참고용 요약(저장된 내 설정). 말하지 않은 조건을 단정하는 데 쓰지 않는다."""
     st = profile.get("settings") or {}
     parts = []
+    if st.get("uses"):
+        parts.append("주로 하는 작업: " + ", ".join(USE_BY_ID[u]["label"] for u in st["uses"] if u in USE_BY_ID))
+    for u, lst_ in (st.get("programs") or {}).items():
+        if u in USE_BY_ID and lst_:
+            parts.append(f"{USE_BY_ID[u]['label']} 프로그램: " + ", ".join(x["name"] for x in lst_))
     if st.get("games"):
         parts.append("즐기는 게임: " + ", ".join(g["name"] for g in st["games"]))
     if st.get("web_ai"):
@@ -578,7 +599,7 @@ def handle_action(req, state):
         p["titles"] = ids
         if name == "check_my_pc":
             if not p.get("my_pc"):
-                return pack("내 컴퓨터 사양이 필요해요.", S.ask_build_conditions(p, " ".join(["‘④ 내 컴퓨터’에 CPU·그래픽카드를 입력해 주세요."] + notes)), state) | res_extra, None
+                return pack("내 컴퓨터 사양이 필요해요.", S.ask_build_conditions(p, " ".join(["‘3. 내 컴퓨터’에 CPU·그래픽카드를 입력해 주세요."] + notes)), state) | res_extra, None
             return pack("내 PC로 돌아가는지 확인해 봤어요.", S.my_pc_view(p, ids, " ".join(notes) or None), state) | res_extra, None
         out = build_flow(state, "", notes)
         return out | res_extra, None
@@ -592,11 +613,16 @@ def handle_action(req, state):
         return pack(n + (" 합계는 화면에서 확인하세요." if res["found"] else ""), S.price_view(state["build"], res), state), None
     if name == "show_settings":
         return pack("내 설정이에요. 한 번 저장해 두면 다음부터 자동으로 채워 드려요.", S.settings_view(p), state), None
+    if name == "settings_details":
+        uses = ctx.get("uses")
+        uses = [u for u in (uses if isinstance(uses, list) else []) if u in USE_BY_ID]
+        return pack("고른 작업의 세부 내용을 알려 주세요." if uses else "고른 작업이 없어요. 기본값만 저장해도 돼요.",
+                    S.settings_details_view(p, uses), state), None
     if name == "save_settings":
         st, notes = collect_settings(ctx, state)
         p["settings"] = st
         out = pack("내 설정을 저장했어요. 다음부터 조건 입력에 자동으로 채워 드려요.",
-                   S.settings_view(p, " ".join(["내 설정을 저장했어요. 이 브라우저에만 저장돼요."] + notes)), state)
+                   S.settings_details_view(p, S._saved_uses(st), " ".join(["내 설정을 저장했어요. 이 브라우저에만 저장돼요."] + notes)), state)
         out["save_settings"] = st
         return out, None
     if name == "clear_settings":

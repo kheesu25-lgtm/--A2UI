@@ -363,7 +363,8 @@ def test_settings_screen_and_actions():
     import screens
     st0 = main.new_state()
     v = screens.settings_view(st0["profile"]); valid_stream(v)
-    assert "save_settings" in json.dumps(v) and "clear_settings" in json.dumps(v)
+    v2 = screens.settings_details_view(st0["profile"], ["game"]); valid_stream(v2)
+    assert "settings_details" in json.dumps(v) and "clear_settings" in json.dumps(v) and "save_settings" in json.dumps(v2)
     c = TestClient(main.app)
     ctx = {"games": ["lol", "cyberpunk", "sd", "없는게임", 7], "extra": [], "webai": ["ChatGPT", "Claude", "x" * 50, "a\x01b"],
            "webextra": ["내가 쓰는 AI"], "localai": ["sd", "lol", "엉뚱"], "budget": 9999, "pref": ["가벼운 게 중요해요"]}
@@ -375,11 +376,29 @@ def test_settings_screen_and_actions():
     assert r["state"]["profile"]["settings"] == s
     valid_stream(r["messages"])
     r2 = c.post("/api/chat", json={"action": {"name": "show_settings"}, "state": r["state"]}).json()
-    assert "리그 오브 레전드" in json.dumps(r2["messages"], ensure_ascii=False)         # 저장된 값이 칩으로 미리 선택돼 보인다
+    d1 = r2["messages"][2]["updateDataModel"]["value"]
+    assert d1["uses"] == ["game", "ai"] and "주로 하는 작업" in json.dumps(r2["messages"], ensure_ascii=False)   # 1단계: 큰 개념 먼저(예전 저장값에서 짐작)
+    r2 = c.post("/api/chat", json={"action": {"name": "settings_details", "context": {"uses": d1["uses"]}}, "state": r["state"]}).json()
+    assert "리그 오브 레전드" in json.dumps(r2["messages"], ensure_ascii=False)         # 2단계: 저장된 값이 칩으로 미리 선택돼 보인다
     data = r2["messages"][2]["updateDataModel"]["value"]
     assert data["games"] == ["lol", "cyberpunk"] and data["localai"] == ["sd"] and data["pref"] == ["가벼운 게 중요해요"]
     r3 = c.post("/api/chat", json={"action": {"name": "clear_settings"}, "state": r2["state"]}).json()
     assert r3["clear_settings"] is True and r3["state"]["profile"]["settings"] is None
+
+
+def test_settings_two_step_uses_and_programs():
+    import screens
+    c = TestClient(main.app)
+    v1 = screens.settings_view({}); valid_stream(v1)
+    assert "다음: 세부 설정" in json.dumps(v1, ensure_ascii=False) and "게임" in json.dumps(v1, ensure_ascii=False)
+    r = c.post("/api/chat", json={"action": {"name": "settings_details", "context": {"uses": ["game", "video", "엉뚱"]}}, "state": main.new_state()}).json()
+    valid_stream(r["messages"])
+    txt = json.dumps(r["messages"], ensure_ascii=False)
+    assert "영상 편집" in txt and "게임" in txt and "로컬 AI" not in txt                    # 고른 작업의 세부 질문만
+    ctx = {"uses": ["game"], "games": ["lol", "sd"], "extra": [], "localai": ["sd"], "webai": [], "webextra": [], "budget": 120, "pref": []}
+    s = c.post("/api/chat", json={"action": {"name": "save_settings", "context": ctx}, "state": main.new_state()}).json()["save_settings"]
+    assert s["uses"] == ["game"] and [g["id"] for g in s["games"]] == ["lol"] and s["local_ai"] == [] and s["programs"] == {}   # 고르지 않은 작업은 저장 안 함
+    assert "주로 하는 작업: 게임" in main.settings_note({"settings": s})
 
 
 def test_settings_prefill_cards_and_save_from_cards():

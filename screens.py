@@ -110,49 +110,96 @@ def _save_option(s, p):
                  value=path(p), variant="multipleSelection", displayStyle="chips")
 
 
+def _saved_uses(st):
+    """저장된 작업 종류. 예전에 저장한 설정(작업 종류 없음)은 게임·AI 유무로 짐작한다."""
+    if isinstance(st.get("uses"), list):
+        return [u for u in st["uses"] if u in USE_BY_ID]
+    out = []
+    if st.get("games"):
+        out.append("game")
+    if st.get("local_ai"):
+        out.append("ai")
+    out += [u for u in (st.get("programs") or {}) if u in USE_BY_ID and u not in out]
+    return out
+
+
 def settings_view(profile, note=None):
-    """내 설정: 즐기는 게임 / 쓰는 AI 서비스(웹) / 내 PC에서 돌리는 AI / 기본 예산·선호. 이 브라우저에만 저장."""
+    """내 설정 1단계: 큰 개념(주로 하는 작업)을 먼저 고른다. 고른 작업마다 2단계에서 세부 항목을 묻는다."""
     s = Surface()
     st = _st(profile)
-    gids = [g["id"] for g in st.get("games") or [] if g.get("id") in GAME_BY_ID]
-    lids = [i for i in st.get("local_ai") or [] if i in GAME_BY_ID]
-    web = [w for w in st.get("web_ai") or [] if isinstance(w, str)]
-    game_chips = [g for g in GAMES if g["kind"] in ("game", "program") and not g.get("generic") and (not g.get("source") or g["id"] in gids)]
-    local_chips = [g for g in GAMES if g["kind"] == "ai" and not g.get("generic") and (not g.get("source") or g["id"] in lids)]
-    web_opts = WEB_AI + [w for w in web if w not in WEB_AI]
-    pref = st.get("pref") if st.get("pref") in PREF_OPTIONS else "상관없음"
-    s.data = {"games": gids, "extra": [], "webai": [w for w in web if w in web_opts], "webextra": [], "localai": lids,
-              "budget": st.get("budget_man") or 150, "pref": [pref]}
-
-    def group(title, sub, inner):
-        head = s.add("Heading", text=title, **({"sub": sub} if sub else {}))
-        return s.card(s.col([head] + inner))
-    kids = [s.add("Heading", text="내 설정", sub="한 번 저장해 두면 다음부터 조건 입력에 자동으로 채워 드려요. 이 브라우저에만 저장돼요.")]
+    s.data = {"uses": _saved_uses(st)}
+    kids = [s.add("Heading", text="내 설정 · 1단계", sub="먼저 주로 하는 작업을 모두 골라 주세요. 고른 작업마다 세부 내용을 이어서 물어봐요. 이 브라우저에만 저장돼요.")]
     if note:
         kids.append(s.add("InfoAlert", message=note, tone="info"))
-    kids.append(group("즐기는 게임", None, [
-        s.add("ChoicePicker", label="", variant="multipleSelection", displayStyle="chips",
-              options=[{"label": g["name"], "value": g["id"]} for g in game_chips], value=path("/games")),
-        s.add("TagInput", label="위에 없는 게임·프로그램은 직접 입력하면 AI가 사양을 찾아와요",
-              placeholder="게임·프로그램 이름 (Enter로 추가)", value=path("/extra"))]))
-    kids.append(group("쓰는 AI 서비스 (웹)", "ChatGPT처럼 웹으로 쓰는 AI예요. PC 사양과는 상관없지만 맞춤 설명에 참고해요.", [
-        s.add("ChoicePicker", label="", variant="multipleSelection", displayStyle="chips",
-              options=[{"label": w, "value": w} for w in web_opts], value=path("/webai")),
-        s.add("TagInput", label="그 밖에 쓰는 서비스", placeholder="서비스 이름 (Enter로 추가)", value=path("/webextra"))]))
-    kids.append(group("내 PC에서 직접 돌리는 AI", None, [
-        s.add("ChoicePicker", label="", variant="multipleSelection", displayStyle="chips",
-              options=[{"label": g["name"], "value": g["id"]} for g in local_chips], value=path("/localai"))]))
-    kids.append(group("기본값", None, [
-        s.add("BudgetInput", label="기본 예산", min=BUDGET_MIN, max=BUDGET_MAX, step=10, unit="만원", value=path("/budget")),
-        s.add("ChoicePicker", label="더 중요한 게 있나요?", variant="mutuallyExclusive", displayStyle="chips",
-              options=[{"label": o, "value": o} for o in PREF_OPTIONS], value=path("/pref"))]))
+    kids.append(s.add("ChoicePicker", label="주로 하는 작업 (여러 개 가능)", variant="multipleSelection", displayStyle="chips",
+                      options=[{"label": u["label"], "value": u["id"]} for u in USES], value=path("/uses")))
     mine = profile.get("my_pc")
     if mine:
         kids.append(s.card(s.row([s.text(f"내 컴퓨터 · {mine.get('name', '내 컴퓨터')}  ({mine.get('cpu_text', '-')} / {mine.get('gpu_text', '-')} / {mine.get('ram', '-')}GB)"),
                                   s.button("보기", "show_my_pc")])))
-    ctx = {"games": path("/games"), "extra": path("/extra"), "webai": path("/webai"), "webextra": path("/webextra"),
-           "localai": path("/localai"), "budget": path("/budget"), "pref": path("/pref")}
-    kids.append(s.row([s.button("설정 저장", "save_settings", ctx, variant="primary"), s.button("초기화", "clear_settings"),
+    kids.append(s.row([s.button("다음: 세부 설정", "settings_details", {"uses": path("/uses")}, variant="primary"),
+                       s.button("초기화", "clear_settings"), s.button("처음으로", "restart")]))
+    return s.messages([s.card(s.col(kids))])
+
+
+def settings_details_view(profile, uses, note=None):
+    """내 설정 2단계: 고른 작업별 세부 질문(프로그램 이름 등) + 쓰는 AI 서비스 + 기본값"""
+    s = Surface()
+    st = _st(profile)
+    uses = [u for u in uses if u in USE_BY_ID]
+    gids = [g["id"] for g in st.get("games") or [] if g.get("id") in GAME_BY_ID]
+    lids = [i for i in st.get("local_ai") or [] if i in GAME_BY_ID]
+    progs = st.get("programs") or {}
+    web = [w for w in st.get("web_ai") or [] if isinstance(w, str)]
+    web_opts = WEB_AI + [w for w in web if w not in WEB_AI]
+    pref = st.get("pref") if st.get("pref") in PREF_OPTIONS else "상관없음"
+    s.data = {"uses": uses, "games": gids, "extra": [], "localai": lids, "webai": [w for w in web if w in web_opts], "webextra": [],
+              "budget": st.get("budget_man") or 150, "pref": [pref]}
+    ctx = {"uses": path("/uses"), "games": path("/games"), "extra": path("/extra"), "localai": path("/localai"),
+           "webai": path("/webai"), "webextra": path("/webextra"), "budget": path("/budget"), "pref": path("/pref")}
+
+    def group(title, sub, inner):
+        head = s.add("Heading", text=title, **({"sub": sub} if sub else {}))
+        return s.card(s.col([head] + inner))
+    kids = [s.add("Heading", text="내 설정 · 2단계", sub="고른 작업의 세부 내용을 알려 주세요. 비워 두어도 돼요.")]
+    if note:
+        kids.append(s.add("InfoAlert", message=note, tone="info"))
+    if not uses:
+        kids.append(s.add("InfoAlert", message="고른 작업이 없어요. ‘이전’으로 돌아가 작업을 고르거나, 아래 기본값만 저장해도 돼요.", tone="warning"))
+    for uid in uses:
+        u = USE_BY_ID[uid]
+        if uid == "game":
+            game_chips = [g for g in GAMES if g["kind"] == "game" and not g.get("generic") and (not g.get("source") or g["id"] in gids)]
+            kids.append(group("게임", "즐기는 게임을 고르거나 직접 적으세요. 없는 게임은 AI가 사양을 찾아와요.", [
+                s.add("ChoicePicker", label="", variant="multipleSelection", displayStyle="chips",
+                      options=[{"label": g["name"], "value": g["id"]} for g in game_chips], value=path("/games")),
+                s.add("TagInput", label="게임 이름 (예: 몬스터 헌터 와일즈)", placeholder="게임 이름 (Enter로 추가)", value=path("/extra"))]))
+        elif uid == "ai":
+            local_chips = [g for g in GAMES if g["kind"] == "ai" and not g.get("generic") and (not g.get("source") or g["id"] in lids)]
+            kids.append(group("로컬 AI", "내 PC에서 직접 돌리는 모델이에요. (웹으로 쓰는 AI는 아래에서)", [
+                s.add("ChoicePicker", label="모델 이름과 크기", variant="multipleSelection", displayStyle="chips",
+                      options=[{"label": g["name"], "value": g["id"]} for g in local_chips], value=path("/localai"))]))
+        else:
+            keep = [x["id"] for x in progs.get(uid) or [] if x.get("id") in GAME_BY_ID]
+            s.data["keep_" + uid], s.data["extra_" + uid] = keep, []
+            inner = []
+            if keep:
+                inner.append(s.add("ChoicePicker", label="저장된 프로그램", variant="multipleSelection", displayStyle="chips",
+                                   options=[{"label": GAME_BY_ID[i]["name"], "value": i} for i in keep], value=path("/keep_" + uid)))
+            inner.append(s.add("TagInput", label=" · ".join(u["asks"][:1]) + " (AI가 사양을 찾아와요)", placeholder="프로그램 이름 (Enter로 추가)",
+                               value=path("/extra_" + uid)))
+            inner.append(s.text("가장 무거운 작업은 PC를 맞출 때 채팅으로 알려 주세요. " + u["example"], "caption"))
+            kids.append(group(u["label"], None, inner))
+            ctx["keep_" + uid], ctx["extra_" + uid] = path("/keep_" + uid), path("/extra_" + uid)
+    kids.append(group("쓰는 AI 서비스 (웹)", "ChatGPT처럼 웹으로 쓰는 AI예요. PC 사양과는 상관없지만 맞춤 설명에 참고해요.", [
+        s.add("ChoicePicker", label="", variant="multipleSelection", displayStyle="chips",
+              options=[{"label": w, "value": w} for w in web_opts], value=path("/webai")),
+        s.add("TagInput", label="그 밖에 쓰는 서비스", placeholder="서비스 이름 (Enter로 추가)", value=path("/webextra"))]))
+    kids.append(group("기본값", None, [
+        s.add("BudgetInput", label="기본 예산", min=BUDGET_MIN, max=BUDGET_MAX, step=10, unit="만원", value=path("/budget")),
+        s.add("ChoicePicker", label="더 중요한 게 있나요?", variant="mutuallyExclusive", displayStyle="chips",
+              options=[{"label": o, "value": o} for o in PREF_OPTIONS], value=path("/pref"))]))
+    kids.append(s.row([s.button("설정 저장", "save_settings", ctx, variant="primary"), s.button("이전", "show_settings"),
                        s.button("처음으로", "restart")]))
     return s.messages(kids)
 
