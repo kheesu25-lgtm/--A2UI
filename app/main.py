@@ -20,7 +20,8 @@ from . import screens as S  # noqa: E402
 from . import wizard  # noqa: E402
 from .compat import CATS, CAT_LABEL, check_build, missing, parts_of, total  # noqa: E402
 from .uses import USE_BY_ID, USES, read_answers
-from .rag import (GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
+from . import specs
+from .rag import (DANAWA, danawa_text, GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
                  guide_text, laptop_text, part_text)
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
@@ -34,6 +35,7 @@ if KEY and "여기에" not in KEY:
     client = genai.Client(api_key=KEY)
 laptop_rag = Retriever(client, LAPTOPS, laptop_text, "laptop")
 part_rag = Retriever(client, PARTS, part_text, "part")
+spec_rag = Retriever(client, DANAWA, danawa_text, "danawa")      # 다나와 인기순 부품 사양 자료(RAG)
 guide_rag = Retriever(client, GUIDE, guide_text, "guide")
 
 SYSTEM = """당신은 한국어 노트북 견적/PC 조립 상담 에이전트입니다. 사용자의 말에서 의도를 파악해 JSON 하나만 출력합니다.
@@ -96,20 +98,24 @@ def parse_json(t):
 _down = {}   # 모델 -> 이 시각까지 건너뛰기
 
 
-def call_llm(message, history, state, laptops, parts):
+def call_llm(message, history, state, laptops, parts, specs=""):
     from google.genai import types
     cand_l = [{k: l[k] for k in ("id", "brand", "name", "cpu", "gpu", "ram_gb", "ssd_gb", "weight_kg",
                                  "battery", "price_krw", "tags", "note")} for l in laptops]
     cand_p = [{k: v for k, v in p.items() if k not in ("note",)} | {"note": p["note"]} for p in parts]
     ctx = (f"[현재 프로필]\n{json.dumps(state['profile'], ensure_ascii=False)}\n\n"
            f"[노트북 후보]\n{json.dumps(cand_l, ensure_ascii=False)}\n\n"
-           f"[부품 후보]\n{json.dumps(cand_p, ensure_ascii=False)}{settings_note(state['profile'])}\n\n[사용자 발화]\n{message}")
+           f"[부품 후보]\n{json.dumps(cand_p, ensure_ascii=False)}{settings_note(state['profile'])}{specs_note(specs)}\n\n[사용자 발화]\n{message}")
     contents = [types.Content(role=t.role, parts=[types.Part(text=t.text)]) for t in history[-8:]]
     contents.append(types.Content(role="user", parts=[types.Part(text=ctx)]))
     cfg = types.GenerateContentConfig(system_instruction=SYSTEM + ("" if S.build_enabled() else NO_BUILD_NOTE),
                                       response_mime_type="application/json", temperature=0.3,
                                       http_options=types.HttpOptions(timeout=20000))
     return gen(contents, cfg, lambda r: parse_json(r.text))
+
+
+def specs_note(specs):
+    return ("\n\n[부품 사양 자료(다나와 인기순, 가격 없음 — 사실은 이 자료만 근거로 말하고 없는 값은 지어내지 마세요)]\n" + specs) if specs else ""
 
 
 def gen(contents, cfg, parse=lambda r: r):
@@ -185,7 +191,7 @@ def apply_quick(state, message):
         p["prefs"] = S.PREF_TEXT["가벼운 게 중요해요"]
     elif "배터리" in m and ("오래" in m or "중시" in m or "중요" in m):
         p["prefs"] = S.PREF_TEXT["배터리가 중요해요"]
-    # 노트북 / 내 게임에 맞는 PC 모드 판별, 말한 게임·AI(DB에 있는 것)
+    # 노트북 / 내 용도에 맞는 PC 모드 판별, 말한 게임·AI(DB에 있는 것)
     if any(w in m for w in ("노트북", "랩탑")):
         p["mode"] = "laptop"
     elif any(w in m for w in ("조립", "데스크탑", "본체", "컴퓨터", "pc", "피씨")):
@@ -268,7 +274,7 @@ def fallback_reply(message, state, query, budget):
     if p["mode"] == "build" and S.build_enabled():
         return build_flow(state)
     if p["mode"] is None and not (p["usage"] and p["budget_man"]):
-        return pack("노트북 추천과 내 게임에 맞는 PC 중 어느 쪽이 좋으세요?", S.welcome(), state)
+        return pack("노트북 추천과 내 용도에 맞는 PC 중 어느 쪽이 좋으세요?", S.welcome(), state)
     p["mode"] = p["mode"] or "laptop"
     if p["usage"] and p["budget_man"]:
         hits = laptop_rag.search(query, k=20, flt=(lambda l: l["price_krw"] <= budget * 1.1) if budget else None)
@@ -289,6 +295,10 @@ def fallback_reply(message, state, query, budget):
 
 
 def handle_llm(message, req, state):
+    hits = specs.find_by_model(message) if specs.is_ask(message) else []
+    if hits:                                       # 모델명을 말하며 물으면 사양 자료에서 바로 찾아 보여 준다
+        names = ", ".join(d["title"] for d in hits[:2])
+        return pack(f"{names} 사양을 찾았어요. 다나와 인기순 자료 기준이에요.", S.spec_cards(hits), state)
     if client is None:
         return pack("API 키가 설정되지 않았어요.", S.error_view(".env 파일에 GEMINI_API_KEY를 설정하고 서버를 다시 시작해 주세요."), state)
     p = state["profile"]
@@ -308,7 +318,13 @@ def handle_llm(message, req, state):
     score_of = {l["id"]: sc for l, sc in lap_hits}
     parts = []                                 # PC 구성은 서버가 규칙으로 탐색하므로 AI에 부품 후보를 보내지 않는다
     try:
-        d = call_llm(message, req.history, state, laptops, parts)
+        extra = {}
+        if specs.has_part_words(message):                # 부품 질문이면 사양 자료에서 비슷한 제품을 찾아 AI 답변의 근거로 준다
+            try:
+                extra["specs"] = specs.context_text([d for d, sc in spec_rag.search(message, k=3) if sc > 0.2])
+            except Exception as ex:  # noqa
+                print("[specs] 검색 실패:", ex)
+        d = call_llm(message, req.history, state, laptops, parts, **({"specs": extra["specs"]} if extra.get("specs") else {}))
     except Exception as ex:  # noqa   # AI가 막혀도(한도 소진·과부하) 응답이 비지 않게 규칙 기반으로 대신 답한다
         print(f"[fallback] AI 없이 응답: {type(ex).__name__} {getattr(ex, 'code', None)}")
         return fallback_reply(message, state, q, budget)
@@ -341,7 +357,7 @@ def handle_llm(message, req, state):
                else "ask_budget" if not p["budget_man"] else
                ("recommend" if p["mode"] == "laptop" else "build_suggest"))
     if act == "ask_mode":
-        return pack(speech or "노트북 추천과 내 게임에 맞는 PC 중 어느 쪽이 좋으세요?", S.welcome(), state)
+        return pack(speech or "노트북 추천과 내 용도에 맞는 PC 중 어느 쪽이 좋으세요?", S.welcome(), state)
     if act in ("ask_usage", "ask_budget"):
         return pack(speech or "용도와 예산을 한 번에 알려 주세요.", S.ask_conditions(p), state)
     if act == "recommend":

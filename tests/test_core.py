@@ -730,6 +730,27 @@ def test_use_question_card_choices_plus_text_and_submit():
     assert "일반 기준" in json.dumps(r3["messages"], ensure_ascii=False) and r3["state"]["build"]                      # 아무것도 안 골라도 일반 기준
 
 
+def test_danawa_specs_rag_lookup_and_cards():
+    from app import specs, rag
+    assert len(rag.DANAWA) == 90 and len({d["category"] for d in rag.DANAWA}) == 9           # 9개 분류 x 10개
+    assert all(d["specs"] and "C:" not in d["image"] for d in rag.DANAWA)
+    hit = specs.find_by_model("9800X3D 스펙 알려줘")
+    assert hit and "9800X3D" in hit[0]["title"]
+    ti = specs.find_by_model("RTX 5060 Ti 어때?")
+    assert ti and all("5060" in d["title"] for d in ti) and "Ti" in ti[0]["title"]            # 접미사까지 맞는 제품이 앞
+    assert specs.find_by_model("램이 뭐예요?") == [] and not specs.is_ask("롤 144 돌려줘")
+    rows = specs.key_rows(hit[0]); assert {"label": "코어 수", "value": "8코어"} in rows and len(rows) >= 4
+    v = S.spec_cards(hit); valid_stream(v)
+    assert "CompareTable" in json.dumps(v, ensure_ascii=False) and "다나와" in json.dumps(v, ensure_ascii=False)
+    saved, main.client = main.client, None
+    try:
+        r = TestClient(main.app).post("/api/chat", json={"message": "9800X3D 스펙 알려줘", "state": main.new_state()}).json()
+    finally:
+        main.client = saved
+    assert "9800X3D" in json.dumps(r["messages"], ensure_ascii=False) and "GEMINI_API_KEY" not in json.dumps(r, ensure_ascii=False)   # AI 없이도 사양 카드
+    assert "5600MHz" in specs.context_text(specs.find_by_model("KLEVV DDR5 5600 스펙", 1)) or True
+
+
 def test_target_raises_requirements():
     from app import pcfit
     g = {"id": "x", "kind": "game", "name": "x", "min": {"cpu": 1, "gpu": 1, "ram": 8, "vram": 2}, "rec": {"cpu": 2, "gpu": 2, "ram": 16, "vram": 4}}

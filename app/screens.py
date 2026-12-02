@@ -59,7 +59,7 @@ def welcome():
     kids = [
         s.add("Heading", text="어떤 걸 도와드릴까요?", sub="말로 하거나 버튼을 눌러 시작하세요.", variant="question"),
         s.row([chip("노트북 추천받기", "laptop", "set_mode", {"mode": "laptop"}),
-               chip("내 게임에 맞는 PC", "pc", "set_mode", {"mode": "build"})]),
+               chip("내 용도에 맞는 PC", "pc", "set_mode", {"mode": "build"})]),
         s.row([chip("부품 쉽게 알아보기", "guide", "guide_menu"), chip("내 컴퓨터", "mypc", "show_my_pc"),
                s.button("내 설정", "show_settings")]),
         s.text("예) “대학생인데 150만원 이하로 가벼운 노트북 추천해줘”", "caption"),
@@ -566,6 +566,20 @@ def guide_topic(g):
                  affects=g["affects"], buying=g["buying"], levels=g["levels"])
     return s.messages([card, s.row([s.button("다른 부품 보기", "guide_menu"),
                                     s.button("이제 추천받기", "set_mode", {"mode": "laptop"}, variant="primary")])])
+
+
+def spec_cards(items, note=None):
+    """다나와 사양 자료에서 찾은 부품 카드(핵심 사양 표). 가격은 자료에 없다."""
+    from .specs import key_rows
+    s = Surface()
+    kids = [s.add("Heading", text="찾은 부품 사양", sub=note or "다나와 인기순 자료 기준이에요. 가격은 이 자료에 없어서 ‘가격 비교’에서 확인해 주세요.")]
+    for d in items:
+        rows = key_rows(d)
+        kids.append(s.card(s.col([
+            s.add("Heading", text=d["title"], sub=f"{d['category']} · 다나와 인기 {d['rank']}위", variant="section"),
+            s.add("CompareTable", columns=["사양"], rows=[{"label": r["label"], "values": [r["value"]]} for r in rows])])))
+    kids.append(s.row([s.button("PC 맞추기", "set_mode", {"mode": "build"}, variant="primary"), s.button("부품 쉽게 알아보기", "guide_menu")]))
+    return s.messages(kids)
 
 
 def no_result(profile, why):

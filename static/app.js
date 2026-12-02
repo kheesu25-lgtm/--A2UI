@@ -552,7 +552,7 @@ $('newChat').onclick = newChat;
 const TABS = {
   home: { name: 'restart', label: '처음으로' },
   laptop: { name: 'set_mode', ctx: { mode: 'laptop' }, label: '노트북 추천' },
-  pc: { name: 'set_mode', ctx: { mode: 'build' }, label: '내 게임에 맞는 PC' },
+  pc: { name: 'set_mode', ctx: { mode: 'build' }, label: '내 용도에 맞는 PC' },
   guide: { name: 'guide_menu', label: '부품 쉽게 알아보기' },
   mypc: { name: 'show_my_pc', label: '내 컴퓨터' },
 };

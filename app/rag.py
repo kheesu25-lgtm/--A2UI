@@ -1,5 +1,5 @@
 """Gemini 임베딩 기반 검색(RAG). 임베딩 실패 시 키워드 검색으로 폴백. 노트북/부품 공용."""
-import hashlib, json, os, re
+import csv, hashlib, json, os, re
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +31,40 @@ GUIDE_BY_ID = {g["id"]: g for g in GUIDE}
 LAPTOP_BY_ID = {l["id"]: l for l in LAPTOPS}
 PART_BY_ID = {p["id"]: p for p in PARTS}
 EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
+
+
+def _parse_specs(detail):
+    """'키: 값 / 키: 값 ...' -> [(키, 값)]. 값 안에 ' / '가 있으면 앞 항목에 이어 붙인다."""
+    out = []
+    for piece in detail.split(" / "):
+        if ": " in piece:
+            k, v = piece.split(": ", 1)
+            out.append([k.strip(), v.strip()])
+        elif out:
+            out[-1][1] += " / " + piece.strip()
+    return [tuple(x) for x in out]
+
+
+def _load_danawa():
+    """다나와 인기순 부품 TOP10 x 9개 분류(CPU·쿨러·메인보드·RAM·GPU·SSD·HDD·케이스·파워). 실제 제품 사양 자료(가격 없음)."""
+    f = DATA / "danawa_parts.csv"
+    if not f.exists():
+        return []
+    items = []
+    with open(f, encoding="utf-8-sig", newline="") as fh:
+        for r in csv.DictReader(fh):
+            items.append({"id": f"dnw-{len(items) + 1:02d}", "category": r["카테고리"], "rank": int(r["번호"] or 0), "title": r["타이틀"],
+                          "specs": _parse_specs(r["상세 정보"]), "url": r["상세페이지 URL"], "image": r["사진 URL"]})
+    return items
+
+
+DANAWA = _load_danawa()
+DANAWA_BY_ID = {d["id"]: d for d in DANAWA}
+
+
+def danawa_text(d):
+    keep = [f"{k} {v}" for k, v in d["specs"] if not k.startswith("[KC") and "인증" not in k][:24]
+    return f"{d['category']} {d['title']} | 다나와 인기 {d['rank']}위 | " + " | ".join(keep)
 
 
 def laptop_text(l):
