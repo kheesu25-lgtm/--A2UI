@@ -317,7 +317,8 @@ def my_pc_card(s, my):
     if my.get("parts"):
         rows += [{"label": p["label"], "value": p["name"]} for p in my["parts"] if p.get("cat") not in ("cpu", "gpu", "ram")]
     how = my.get("how") or {}
-    tag = "구매한 구성에서 자동 저장" if how.get("all") else "직접 입력 (" + ", ".join(f"{k}:{v}" for k, v in how.items()) + ")" if how else "직접 입력"
+    src = str(how.get("all") or "")
+    tag = ("AI가 찾은 추정 사양" if src.startswith("AI") else "구매한 구성에서 자동 저장") if src else "직접 입력 (" + ", ".join(f"{k}:{v}" for k, v in how.items()) + ")" if how else "직접 입력"
     return s.add("MyPcCard", name=my.get("name", "내 컴퓨터"), source=tag, rows=rows, notes=my.get("notes") or [],
                  levels={"cpu": my.get("cpu"), "gpu": my.get("gpu"), "vram": my.get("vram")})
 
@@ -752,9 +753,8 @@ def price_setup_view():
     s = Surface()
     return s.messages([
         s.add("InfoAlert", title="실제 가격 비교에는 쇼핑 API 키가 필요해요", tone="info",
-              message="① 네이버 개발자센터에서 애플리케이션을 등록하고 ‘검색’ API를 선택해 Client ID/Secret을 받으세요. "
-                      "② 서버의 .env에 NAVER_CLIENT_ID, NAVER_CLIENT_SECRET을 넣고 서버를 다시 시작하세요. "
-                      "지금 견적의 가격은 가상 데이터라 비교에 쓸 수 없어요."),
+              message="ReefAPI에서 키를 발급받아 서버의 .env에 REEFAPI_KEY로 저장한 뒤 서버를 다시 시작하세요. "
+                      "지금 견적에 표시된 금액은 참고용이에요."),
         s.row([s.button("구성 보기", "show_build", variant="primary"), s.button("처음으로", "restart")])])
 
 
@@ -762,7 +762,7 @@ def price_view(build, res):
     """부품별 최저가(쇼핑 검색 결과) 비교"""
     s = Surface()
     kids = [s.add("Heading", text="부품 최저가 비교",
-                  sub="쇼핑 검색에서 같은 사양의 최저가를 찾았어요. 자동 매칭이라 다른 모델이 섞일 수 있으니 링크로 꼭 확인하세요.")]
+                  sub="다나와를 통해 조회한 카드 결제 가능 판매가예요. 배송비는 제외되며 모델과 결제 금액은 판매처에서 확인하세요.")]
     for err in res["errors"]:
         kids.append(s.add("InfoAlert", message=err, tone="error"))
     rows = [dict(r, label=CAT_LABEL.get(r["category"], r["category"])) for r in res["rows"]]

@@ -580,10 +580,19 @@ def test_free_text_pc_mode_without_ai():
 
 
 def _shop(items):
-    """쇼핑 API 응답을 흉내 낸다(검색어와 상관없이 같은 목록)."""
-    def get(url, headers):
-        get.calls.append((url, headers))
-        return json.dumps({"items": items}, ensure_ascii=False)
+    """카탈로그와 판매처 응답을 흉내 낸다."""
+    def get(url, headers, payload):
+        get.calls.append((url, headers, payload))
+        if url.endswith("/search"):
+            return json.dumps({"ok": True, "data": {"results": [
+                {"row_type": "product", "product_id": str(i + 1), "title": item.get("title")}
+                for i, item in enumerate(items)
+            ]}})
+        assert url.endswith("/offers") and payload["product_id"].isdigit()
+        return json.dumps({"ok": True, "data": {"groups": [{"offers": [
+            {"title": item.get("title"), "mall": item.get("mallName"), "price": item.get("lprice"),
+             "buy_link": item.get("link"), "payment": "card"} for item in items
+        ]}]}})
     get.calls = []
     return get
 
@@ -622,14 +631,14 @@ def test_prices_compare_build_cache_and_history():
     from app import prices
     prices._cache.clear()
     prices.HISTORY = pathlib.Path(tempfile.mkdtemp()) / "h.json"
-    os.environ["NAVER_CLIENT_ID"], os.environ["NAVER_CLIENT_SECRET"] = "id-x", "secret-x"
+    os.environ["REEFAPI_KEY"] = "id-x"
     get = _shop([_item("라이젠5 7600 정품", 300000, "A몰"), _item("B650M 메인보드 DDR5", 150000, "B몰")])
     build = {"cpu": "r5-7600", "mb": "b650m", "case": "case-matx"}
     res = prices.compare_build(build, get)
     by = {r["category"]: r for r in res["rows"]}
     assert res["count"] == 3 and res["found"] == 2 and res["total"] == 300000 + 150000
     assert by["case"]["status"] == "skipped" and by["cpu"]["best"] == 300000
-    assert get.calls[0][1]["X-Naver-Client-Id"] == "id-x"                                  # 키는 서버가 헤더로만 보낸다
+    assert get.calls[0][1]["x-api-key"] == "id-x"                                  # 키는 서버가 헤더로만 보낸다
     n = len(get.calls)
     prices.compare_build(build, get)
     assert len(get.calls) == n                                                              # 15분 캐시: 같은 검색은 다시 호출 안 함
@@ -637,7 +646,7 @@ def test_prices_compare_build_cache_and_history():
     res2 = prices.compare_build(build, _shop([_item("라이젠5 7600 정품", 270000, "A몰"), _item("B650M 메인보드 DDR5", 150000, "B몰")]))
     cpu = next(r for r in res2["rows"] if r["category"] == "cpu")
     assert cpu["trend"] == {"prev": 300000, "diff": -30000}
-    for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET"):
+    for k in ("REEFAPI_KEY",):
         os.environ.pop(k, None)
 
 
@@ -651,31 +660,31 @@ def test_price_actions_and_errors():
     c = TestClient(main.app)
     build = {"cpu": "r5-7600", "mb": "b650m", "ram": "ddr5-16", "ssd": "nvme-1t", "psu": "psu-450", "case": "case-matx"}
     st = main.new_state(); st["build"] = build
-    for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET"):
+    for k in ("REEFAPI_KEY",):
         os.environ.pop(k, None)
     r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": st}).json()
-    assert "NAVER_CLIENT_ID" in json.dumps(r["messages"]) and "PriceCompare" not in json.dumps(r["messages"])   # 키 없으면 가격을 만들지 않는다
+    assert "REEFAPI_KEY" in json.dumps(r["messages"]) and "PriceCompare" not in json.dumps(r["messages"])   # 키 없으면 가격을 만들지 않는다
     valid_stream(r["messages"])
     r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": main.new_state()}).json()
     assert "PriceCompare" not in json.dumps(r["messages"])                                                      # 구성이 없으면 비교 안 함
-    os.environ["NAVER_CLIENT_ID"], os.environ["NAVER_CLIENT_SECRET"] = "a", "b"
-    saved = prices._http_get
+    os.environ["REEFAPI_KEY"] = "a"
+    saved = prices._http_post
     try:
-        prices._http_get = _shop([_item("라이젠5 7600 정품", 300000, "A몰"), _item("DDR5 16GB 8GBx2 데스크탑 메모리", 70000, "B몰")])
+        prices._http_post = _shop([_item("라이젠5 7600 정품", 300000, "A몰"), _item("DDR5 16GB 8GBx2 데스크탑 메모리", 70000, "B몰")])
         r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": st}).json()
         msgs = json.dumps(r["messages"], ensure_ascii=False)
         assert "PriceCompare" in msgs and "최저가" in r["speech"]
         valid_stream(r["messages"])
         prices._cache.clear()
 
-        def boom(url, headers):
+        def boom(url, headers, payload):
             raise prices.PriceError("쇼핑 API 하루 호출 한도를 넘었어요. 내일 다시 시도해 주세요.")
-        prices._http_get = boom
+        prices._http_post = boom
         r = c.post("/api/chat", json={"action": {"name": "price_compare"}, "state": st}).json()
         assert "호출 한도" in json.dumps(r["messages"], ensure_ascii=False)                                     # 오류는 사용자 문구로
     finally:
-        prices._http_get = saved
-        for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET"):
+        prices._http_post = saved
+        for k in ("REEFAPI_KEY",):
             os.environ.pop(k, None)
     b = S.build_view(build, {})                                                                                  # 구성 화면에 버튼이 있다
     assert "price_compare" in json.dumps(b)
@@ -798,6 +807,32 @@ def test_multi_use_selection_with_per_use_dropdowns():
     assert uses.merge_targets([{"res": "FHD", "fps": 60}, {"res": "QHD"}]) == {"res": "QHD", "fps": 60}
     r2 = c.post("/api/chat", json={"action": {"name": "set_build_conditions", "context": {"use": [], "budget": 100}}, "state": main.new_state()}).json()
     assert "UsePicker" in json.dumps(r2["messages"], ensure_ascii=False)                                   # 작업을 안 골랐으면 다시 묻는다
+
+
+def test_register_my_pc_by_model_or_parts():
+    from app import register
+    assert register.INTENT.search("내 컴퓨터에 등록해줘") and register.INTENT.search("이 사양 저장해줘 내 노트북으로")
+    assert not register.INTENT.search("내 컴퓨터 보여줘") and not register.INTENT.search("내 설정에 저장해줘")
+    assert register.model_name(["내 컴퓨터에 등록해줘", "음 노트북인데 조립 컴퓨터와 비교하고 싶어 내 보트북은 ASUS 젠북 14 pro야"]) == "ASUS 젠북 14 pro"
+    hist = [{"role": "user", "text": "내 노트북은 ASUS 젠북 14 pro야"}]
+    c = TestClient(main.app)
+    found = '{"found": true, "name": "ASUS Zenbook 14 Pro", "cpu": "Intel Core i7-12700H", "gpu": "RTX 3050 Ti", "ram_gb": 16, "variants": true, "form": "laptop"}'
+    saved = (main.client, main.gen)
+    try:
+        main.client, main.gen = object(), lambda q, cfg, parse=None: type("R", (), {"text": found, "candidates": []})()
+        r = c.post("/api/chat", json={"message": "내 컴퓨터에 등록해줘", "history": hist, "state": main.new_state()}).json()
+        my = r["save_my_pc"]
+        assert my["name"] == "ASUS Zenbook 14 Pro" and "i7-12700H" in my["cpu_text"] and my["ram"] == 16 and any("다를 수" in n for n in my["notes"])
+        main.gen = lambda q, cfg, parse=None: type("R", (), {"text": '{"found": false}', "candidates": []})()
+        r = c.post("/api/chat", json={"message": "내 컴퓨터에 등록해줘", "history": hist, "state": main.new_state()}).json()
+        assert "save_my_pc" not in r and "찾지 못했어요" in r["speech"]                      # 못 찾으면 지어내지 않는다
+        main.client = None
+        r = c.post("/api/chat", json={"message": "i7-13700H RTX 4050 램 32GB 내 컴퓨터에 등록해줘", "state": main.new_state()}).json()
+        assert r["save_my_pc"]["ram"] == 32 and "RTX 4050" in r["save_my_pc"]["gpu_text"]     # 부품을 말하면 AI 없이 저장
+        r = c.post("/api/chat", json={"message": "내 컴퓨터에 등록해줘", "state": main.new_state()}).json()
+        assert "save_my_pc" not in r and "모델명" in r["speech"]
+    finally:
+        main.client, main.gen = saved
 
 
 def test_target_raises_requirements():

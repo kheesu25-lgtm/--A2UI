@@ -18,7 +18,7 @@
 - **A2UI** · 서버가 `createSurface`, `updateComponents`, `updateDataModel` 메시지를 보내면 브라우저가 [커스텀 카탈로그](catalog/laptop_catalog.json)를 바탕으로 화면을 렌더링합니다.
 - **RAG** · [검색 모듈](app/rag.py)이 Gemini 임베딩을 사용해 추천에 필요한 카탈로그 항목을 찾습니다.
 - **VUI** · 브라우저의 음성 인식으로 입력하고, 음성 합성으로 답변을 읽을 수 있습니다. 텍스트로도 이용할 수 있습니다.
-- **부품 검증** · [호환성 모듈](app/compat.py)이 소켓, 메모리, 폼팩터, GPU 길이, 전원 등 조립 조건을 확인합니다. 실제 판매처 가격 조회는 네이버 쇼핑 검색 API를 연결했을 때 사용할 수 있습니다.
+- **부품 검증** · [호환성 모듈](app/compat.py)이 소켓, 메모리, 폼팩터, GPU 길이, 전원 등 조립 조건을 확인합니다. 실제 판매처 가격 조회는 ReefAPI의 다나와 연동을 설정했을 때 사용할 수 있습니다.
 
 ## 로컬 실행
 
@@ -30,7 +30,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-브라우저에서 [localhost:8000](http://localhost:8000)을 엽니다. 음성 인식은 지원 브라우저와 마이크 권한이 필요합니다. API 키와 설정 항목은 [환경 변수 예시](.env.example)를 참고하세요. 가격 비교를 사용하려면 `NAVER_CLIENT_ID`와 `NAVER_CLIENT_SECRET`도 설정합니다.
+브라우저에서 [localhost:8000](http://localhost:8000)을 엽니다. 음성 인식은 지원 브라우저와 마이크 권한이 필요합니다. API 키와 설정 항목은 [환경 변수 예시](.env.example)를 참고하세요. 가격 비교를 사용하려면 [ReefAPI 대시보드](https://reefapi.com/dashboard)에서 키를 발급받아 서버의 `.env`에 `REEFAPI_KEY`로 설정하고 서버를 재시작하세요. [다나와 연동 문서](https://reefapi.com/docs/danawa)를 참고하세요.
 
 저장소에 포함된 카탈로그 가격은 시연용 예시 데이터입니다. 실제 구매가나 재고는 판매처에서 확인하세요.
 

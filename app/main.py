@@ -21,6 +21,7 @@ from . import wizard  # noqa: E402
 from .compat import CATS, CAT_LABEL, check_build, missing, parts_of, total  # noqa: E402
 from .uses import USE_BY_ID, USES, merge_targets, read_answers
 from . import specs
+from . import register
 from .rag import (DANAWA, danawa_text, GAME_BY_ID, GUIDE, GUIDE_BY_ID, LAPTOP_BY_ID, LAPTOPS, PART_BY_ID, PARTS, Retriever,  # noqa: E402
                  guide_text, laptop_text, part_text)
 
@@ -315,7 +316,35 @@ def compare_pcs(state):
     return pack("내 PC와 맞춘 PC를 비교해 봤어요.", S.compare_view(state["build"], p), state)
 
 
+def register_my_pc(message, req, state):
+    """'내 컴퓨터에 등록해줘' -> 말한 부품/모델명(이번 말 또는 앞선 말)으로 사양을 찾아 바로 저장한다."""
+    p = state["profile"]
+    past = [t.text for t in reversed(req.history or []) if t.role == "user"][:6]
+    my = register.from_parts(message)
+    name = register.model_name([message] + past)
+    status = "ok"
+    if not my and not name:                       # 모델명이 없으면 앞선 말의 부품 이름이라도 사용
+        my = next((m for m in (register.from_parts(t) for t in past) if m), None)
+    if not my and name:
+        my = register.from_catalog(name)
+        if not my:
+            my, status = register.from_search(name, gen) if client else (None, "error")
+    if my:
+        p["my_pc"] = my
+        msg = f"{my['name']} 사양을 저장했어요. 아래에서 맞는지 확인해 주세요."
+        return pack(msg, S.my_pc_saved(my), state) | {"save_my_pc": my}
+    if not name:
+        msg = "어떤 컴퓨터인지 모델명이나 CPU·그래픽카드를 알려 주세요."
+    elif status == "notfound":
+        msg = f"‘{name}’ 사양을 확실히 찾지 못했어요. CPU와 그래픽카드를 알려 주시면 저장할게요."
+    else:
+        msg = f"지금은 ‘{name}’ 사양을 검색할 수 없어요. CPU와 그래픽카드를 알려 주시면 저장할게요."
+    return pack(msg, S.text_only("예) “i7-13700H, RTX 4050, 램 16GB 내 컴퓨터에 등록해줘”"), state)
+
+
 def handle_llm(message, req, state):
+    if register.INTENT.search(message):
+        return register_my_pc(message, req, state)
     if COMPARE_RE.search(message):                  # 비교 요청(내 PC vs 맞춘 PC): 요청했을 때만 보여 준다
         return compare_pcs(state)
     hits = specs.find_by_model(message) if specs.is_ask(message) else []
@@ -822,7 +851,8 @@ def catalog():
 
 @app.get("/")
 def index():
-    return FileResponse(Path(__file__).resolve().parent.parent / "static" / "index.html")
+    return FileResponse(Path(__file__).resolve().parent.parent / "static" / "index.html",
+                        headers={"Cache-Control": "no-cache"})   # 화면 파일은 매번 새로 확인(옛 화면이 남지 않게)
 
 
 app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent.parent / "static"), name="static")

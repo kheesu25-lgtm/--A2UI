@@ -315,3 +315,9 @@ details.sec[hidden]{display:none}
 /* AI 대화창: 배경 없이 또렷한 테두리 + 밝고 굵은 글자 */
 .turn{background:transparent;border:1.5px solid var(--grid);box-shadow:none}
 .turn .bubble.bot{color:#FFFFFF;font-weight:600}
+
+/* 내 말풍선: 둥근 면 + 오른쪽 아래 꼬리, 글 길이만큼만 차지 */
+#log .bubble.user{position:relative;align-self:flex-end;width:fit-content;max-width:80%;margin-left:auto;margin-right:9px;padding:11px 16px;
+  background:#1B6B34;border:0;border-radius:18px 18px 4px 18px;color:#fff;font-weight:600;box-shadow:none}
+#log .bubble.user::after{content:"";position:absolute;right:-8px;bottom:0;width:14px;height:16px;background:#1B6B34;
+  clip-path:polygon(0 0,30% 55%,100% 100%,0 100%)}

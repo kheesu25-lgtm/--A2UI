@@ -1,22 +1,15 @@
-"""부품 가격 비교: 공식 쇼핑 검색 API(네이버 쇼핑 검색 Open API)에서 같은 사양의 최저가를 찾는다.
-- API 키(NAVER_CLIENT_ID / NAVER_CLIENT_SECRET)가 없으면 가격을 만들어 내지 않고 '키 필요'로 안내한다.
-- 이 파일의 API 규격(주소·헤더·응답 필드)은 공식 문서를 확인하지 못한 채 작성한 것이므로, 키를 넣고 실제 호출로 검증해야 한다.
-- 자동 매칭이라 다른 모델이 섞일 수 있어, 항상 링크로 확인하도록 안내한다.
-"""
+"""ReefAPI의 다나와 카탈로그와 판매처 가격을 조회한다."""
 import json
 import os
 import re
-import statistics
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from .rag import DATA, PART_BY_ID
 
-API_URL = "https://openapi.naver.com/v1/search/shop.json"
+API_URL = "https://api.reefapi.com/danawa/v1"
 TTL = 15 * 60                      # 같은 검색은 15분간 재사용(호출 한도·속도)
 HISTORY = DATA / "price_history.json"
 _cache = {}                        # query -> (만료시각, offers)
@@ -65,56 +58,104 @@ class PriceError(Exception):
 
 
 def has_key():
-    return bool(os.getenv("NAVER_CLIENT_ID") and os.getenv("NAVER_CLIENT_SECRET"))
+    return bool(os.getenv("REEFAPI_KEY", "").strip())
 
 
-def _http_get(url, headers, timeout=8):
-    req = urllib.request.Request(url, headers=headers)
+def _http_post(url, headers, payload, timeout=20):
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST",
+    )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            raise PriceError("쇼핑 API 키가 올바르지 않거나 ‘검색’ API 권한이 없어요.") from e
-        if e.code == 429:
-            raise PriceError("쇼핑 API 하루 호출 한도를 넘었어요. 내일 다시 시도해 주세요.") from e
-        raise PriceError(f"쇼핑 API 오류({e.code})") from e
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise PriceError("쇼핑 API에 연결하지 못했어요.") from e
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        messages = {
+            401: "ReefAPI 키를 확인해 주세요.",
+            403: "ReefAPI 호출 권한을 확인해 주세요.",
+            402: "ReefAPI 크레딧이 부족해요.",
+            429: "쇼핑 API 호출 한도를 넘었어요. 잠시 후 다시 시도해 주세요.",
+        }
+        raise PriceError(messages.get(exc.code, f"쇼핑 API 오류({exc.code})")) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise PriceError("쇼핑 API에 연결하지 못했어요.") from exc
 
 
-def _strip(s):
-    return re.sub(r"<[^>]+>", "", str(s or "")).strip()
+def _call(action, payload, post):
+    headers = {"x-api-key": os.getenv("REEFAPI_KEY", "").strip(), "content-type": "application/json"}
+    try:
+        result = json.loads(post(f"{API_URL}/{action}", headers, payload))
+    except (ValueError, TypeError) as exc:
+        raise PriceError("쇼핑 API 응답을 읽지 못했어요.") from exc
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        error = result.get("error") if isinstance(result, dict) else None
+        if isinstance(error, dict) and error.get("code") == "UPSTREAM_HTTP":
+            raise PriceError("다나와에서 가격 데이터를 받지 못했어요. 잠시 후 다시 시도해 주세요.")
+        raise PriceError("ReefAPI에서 가격 요청을 처리하지 못했어요.")
+    data = result.get("data")
+    if not isinstance(data, dict):
+        raise PriceError("쇼핑 API 응답 형식이 달라요.")
+    return data
+
+
+def _strip(value):
+    return re.sub(r"<[^>]+>", "", str(value or "")).strip()
+
+
+def _product_ids(results, must, mustnot):
+    for result in results:
+        if not isinstance(result, dict) or result.get("row_type") != "product":
+            continue
+        title = _strip(result.get("title"))
+        for variant in result.get("variants") or []:
+            if isinstance(variant, dict) and _matches(
+                f"{title} {_strip(variant.get('label'))}", must, mustnot
+            ):
+                yield str(variant.get("product_id") or "")
+        if _matches(title, must, mustnot):
+            yield str(result.get("product_id") or "")
+
+
+def _offer_rows(value):
+    """판매처 그룹과 그 안의 판매 항목을 읽는다."""
+    if isinstance(value, list):
+        for item in value:
+            yield from _offer_rows(item)
+    elif isinstance(value, dict):
+        if "price" in value and (value.get("mall") or value.get("mall_name")):
+            yield value
+        else:
+            for item in value.values():
+                if isinstance(item, (dict, list)):
+                    yield from _offer_rows(item)
 
 
 def _offers_from(data):
-    """응답 -> [{title, mall, price, link}]. 필드가 없거나 형식이 달라도 건너뛰고, https 링크만 허용한다."""
     out = []
-    for it in (data.get("items") or []) if isinstance(data, dict) else []:
+    for item in _offer_rows(data):
+        if item.get("payment") == "cash":
+            continue
         try:
-            price = int(str(it.get("lprice", "")).replace(",", ""))
+            price = int(str(item.get("price", "")).replace(",", ""))
         except ValueError:
             continue
-        link = str(it.get("link", ""))
-        if price <= 0 or not link.startswith("https://"):
-            continue
-        out.append({"title": _strip(it.get("title")), "mall": _strip(it.get("mallName")) or "쇼핑몰", "price": price, "link": link})
+        link = str(item.get("buy_link") or item.get("buy_url") or item.get("link") or item.get("url") or "")
+        mall = _strip(item.get("mall") or item.get("mall_name"))
+        if price > 0 and mall and link.startswith("https://"):
+            out.append({"title": _strip(item.get("title") or item.get("item_title")), "mall": mall, "price": price, "link": link})
     return out
 
 
-def search(query, get=None, now=time.time):
-    """쇼핑 검색(캐시 15분). 네이버 키는 서버의 .env에서만 읽고 화면·로그에 내보내지 않는다."""
-    get = get or _http_get
+def search(query, must, mustnot, post=None, now=time.time):
+    """카탈로그에서 일치하는 상품 한 건의 카드 결제 가능 판매처를 조회한다."""
+    post = post or _http_post
     hit = _cache.get(query)
     if hit and hit[0] > now():
         return hit[1]
-    q = urllib.parse.urlencode({"query": query, "display": 50, "sort": "sim", "exclude": "used:rental:cbshop"})
-    headers = {"X-Naver-Client-Id": os.getenv("NAVER_CLIENT_ID", ""), "X-Naver-Client-Secret": os.getenv("NAVER_CLIENT_SECRET", "")}
-    try:
-        data = json.loads(get(f"{API_URL}?{q}", headers))
-    except ValueError as e:
-        raise PriceError("쇼핑 API 응답을 읽지 못했어요.") from e
-    offers = _offers_from(data)
+    data = _call("search", {"query": query, "scope": "catalog"}, post)
+    if not isinstance(data.get("results"), list):
+        raise PriceError("다나와 검색 결과 형식이 달라요.")
+    product_id = next((pid for pid in _product_ids(data["results"], must, mustnot) if pid.isdecimal()), None)
+    offers = _offers_from(_call("offers", {"product_id": product_id}, post)) if product_id else []
     _cache[query] = (now() + TTL, offers)
     return offers
 
@@ -129,10 +170,8 @@ def best_offers(part_id, get=None, now=time.time):
     if part_id in SKIP or part_id not in MATCH:
         return {"status": "skipped", "offers": [], "n": 0}
     query, must, mustnot = MATCH[part_id]
-    ms = [o for o in search(query, get, now) if _matches(o["title"], must, mustnot)]
-    if len(ms) >= 4:                                   # 케이블·액세서리처럼 터무니없이 싼 잘못된 매칭 제거
-        med = statistics.median(o["price"] for o in ms)
-        ms = [o for o in ms if o["price"] >= med * 0.5]
+    ms = [o for o in search(query, must, mustnot, get, now)
+          if not o["title"] or _matches(o["title"], must, mustnot)]
     if not ms:
         return {"status": "nomatch", "offers": [], "n": 0}
     seen, picked = set(), []
