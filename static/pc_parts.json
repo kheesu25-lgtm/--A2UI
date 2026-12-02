@@ -1,0 +1,570 @@
+[
+ {
+  "id": "r5-7600",
+  "category": "cpu",
+  "name": "AMD 라이젠5 7600",
+  "price_krw": 260000,
+  "spec": "6코어 12스레드 · AM5 · 내장그래픽",
+  "tags": [
+   "사무",
+   "가성비",
+   "게임"
+  ],
+  "note": "입문~중급 만능. 내장그래픽 있어 사무용은 그래픽카드 없이 가능.",
+  "socket": "AM5",
+  "tdp": 65,
+  "igpu": true
+ },
+ {
+  "id": "r7-7700",
+  "category": "cpu",
+  "name": "AMD 라이젠7 7700",
+  "price_krw": 380000,
+  "spec": "8코어 16스레드 · AM5 · 내장그래픽",
+  "tags": [
+   "영상편집",
+   "코딩",
+   "게임"
+  ],
+  "note": "멀티코어 작업과 게임 균형형.",
+  "socket": "AM5",
+  "tdp": 65,
+  "igpu": true
+ },
+ {
+  "id": "r7-7800x3d",
+  "category": "cpu",
+  "name": "AMD 라이젠7 7800X3D",
+  "price_krw": 520000,
+  "spec": "8코어 · 3D V-Cache · AM5",
+  "tags": [
+   "게임"
+  ],
+  "note": "게이밍 최강급. 내장그래픽 없음, 그래픽카드 필수.",
+  "socket": "AM5",
+  "tdp": 120,
+  "igpu": false
+ },
+ {
+  "id": "r5-5600",
+  "category": "cpu",
+  "name": "AMD 라이젠5 5600",
+  "price_krw": 150000,
+  "spec": "6코어 12스레드 · AM4",
+  "tags": [
+   "가성비",
+   "게임",
+   "사무"
+  ],
+  "note": "저예산 게이밍 가성비. DDR4 사용. 내장그래픽 없음.",
+  "socket": "AM4",
+  "tdp": 65,
+  "igpu": false
+ },
+ {
+  "id": "i5-14400f",
+  "category": "cpu",
+  "name": "인텔 i5-14400F",
+  "price_krw": 290000,
+  "spec": "10코어 · LGA1700",
+  "tags": [
+   "가성비",
+   "게임"
+  ],
+  "note": "가성비 게이밍. 내장그래픽 없음.",
+  "socket": "LGA1700",
+  "tdp": 65,
+  "igpu": false
+ },
+ {
+  "id": "i5-13400",
+  "category": "cpu",
+  "name": "인텔 i5-13400",
+  "price_krw": 270000,
+  "spec": "10코어 · LGA1700 · 내장그래픽",
+  "tags": [
+   "사무",
+   "가성비",
+   "코딩"
+  ],
+  "note": "사무·코딩용 가성비. 내장그래픽 있음.",
+  "socket": "LGA1700",
+  "tdp": 65,
+  "igpu": true
+ },
+ {
+  "id": "i7-14700k",
+  "category": "cpu",
+  "name": "인텔 i7-14700K",
+  "price_krw": 560000,
+  "spec": "20코어 · LGA1700 · 내장그래픽",
+  "tags": [
+   "영상편집",
+   "3D",
+   "코딩"
+  ],
+  "note": "멀티코어 최상급. 발열·전력 큼, 좋은 파워 필요.",
+  "socket": "LGA1700",
+  "tdp": 125,
+  "igpu": true
+ },
+ {
+  "id": "b650m",
+  "category": "mb",
+  "name": "B650M 보드 (mATX, DDR5)",
+  "price_krw": 160000,
+  "spec": "AM5 · DDR5 · mATX",
+  "tags": [
+   "가성비"
+  ],
+  "note": "AM5 입문용 mATX 보드.",
+  "socket": "AM5",
+  "mem_type": "DDR5",
+  "form": "mATX"
+ },
+ {
+  "id": "b650-atx",
+  "category": "mb",
+  "name": "B650 보드 (ATX, DDR5)",
+  "price_krw": 210000,
+  "spec": "AM5 · DDR5 · ATX",
+  "tags": [
+   "영상편집",
+   "게임"
+  ],
+  "note": "확장성 좋은 ATX 보드.",
+  "socket": "AM5",
+  "mem_type": "DDR5",
+  "form": "ATX"
+ },
+ {
+  "id": "b650i",
+  "category": "mb",
+  "name": "B650I 보드 (ITX, DDR5)",
+  "price_krw": 260000,
+  "spec": "AM5 · DDR5 · Mini-ITX",
+  "tags": [
+   "소형"
+  ],
+  "note": "작은 PC용 ITX 보드.",
+  "socket": "AM5",
+  "mem_type": "DDR5",
+  "form": "ITX"
+ },
+ {
+  "id": "b550m",
+  "category": "mb",
+  "name": "B550M 보드 (mATX, DDR4)",
+  "price_krw": 110000,
+  "spec": "AM4 · DDR4 · mATX",
+  "tags": [
+   "가성비"
+  ],
+  "note": "AM4 가성비 보드.",
+  "socket": "AM4",
+  "mem_type": "DDR4",
+  "form": "mATX"
+ },
+ {
+  "id": "b760m-d5",
+  "category": "mb",
+  "name": "B760M 보드 (mATX, DDR5)",
+  "price_krw": 170000,
+  "spec": "LGA1700 · DDR5 · mATX",
+  "tags": [
+   "가성비"
+  ],
+  "note": "인텔 12~14세대용 DDR5 mATX.",
+  "socket": "LGA1700",
+  "mem_type": "DDR5",
+  "form": "mATX"
+ },
+ {
+  "id": "b760m-d4",
+  "category": "mb",
+  "name": "B760M 보드 (mATX, DDR4)",
+  "price_krw": 140000,
+  "spec": "LGA1700 · DDR4 · mATX",
+  "tags": [
+   "가성비"
+  ],
+  "note": "인텔 12~14세대용 DDR4 mATX. 램 비용 절약.",
+  "socket": "LGA1700",
+  "mem_type": "DDR4",
+  "form": "mATX"
+ },
+ {
+  "id": "z790",
+  "category": "mb",
+  "name": "Z790 보드 (ATX, DDR5)",
+  "price_krw": 330000,
+  "spec": "LGA1700 · DDR5 · ATX",
+  "tags": [
+   "영상편집",
+   "3D"
+  ],
+  "note": "오버클럭용 고급 ATX 보드.",
+  "socket": "LGA1700",
+  "mem_type": "DDR5",
+  "form": "ATX"
+ },
+ {
+  "id": "ddr5-16",
+  "category": "ram",
+  "name": "DDR5 16GB (8x2)",
+  "price_krw": 70000,
+  "spec": "DDR5-5600 16GB",
+  "tags": [
+   "사무",
+   "가성비"
+  ],
+  "note": "사무·인강용 최소 구성.",
+  "type": "DDR5",
+  "gb": 16
+ },
+ {
+  "id": "ddr5-32",
+  "category": "ram",
+  "name": "DDR5 32GB (16x2)",
+  "price_krw": 120000,
+  "spec": "DDR5-5600 32GB",
+  "tags": [
+   "게임",
+   "영상편집",
+   "코딩"
+  ],
+  "note": "게임·편집 권장 용량.",
+  "type": "DDR5",
+  "gb": 32
+ },
+ {
+  "id": "ddr5-64",
+  "category": "ram",
+  "name": "DDR5 64GB (32x2)",
+  "price_krw": 230000,
+  "spec": "DDR5-5600 64GB",
+  "tags": [
+   "영상편집",
+   "3D"
+  ],
+  "note": "무거운 편집·3D용.",
+  "type": "DDR5",
+  "gb": 64
+ },
+ {
+  "id": "ddr4-16",
+  "category": "ram",
+  "name": "DDR4 16GB (8x2)",
+  "price_krw": 50000,
+  "spec": "DDR4-3200 16GB",
+  "tags": [
+   "사무",
+   "가성비"
+  ],
+  "note": "DDR4 입문 구성.",
+  "type": "DDR4",
+  "gb": 16
+ },
+ {
+  "id": "ddr4-32",
+  "category": "ram",
+  "name": "DDR4 32GB (16x2)",
+  "price_krw": 90000,
+  "spec": "DDR4-3200 32GB",
+  "tags": [
+   "게임",
+   "코딩"
+  ],
+  "note": "DDR4 권장 구성.",
+  "type": "DDR4",
+  "gb": 32
+ },
+ {
+  "id": "rtx3050",
+  "category": "gpu",
+  "name": "RTX 3050 6GB",
+  "price_krw": 300000,
+  "spec": "6GB · 전력 130W · 길이 230mm",
+  "tags": [
+   "가성비",
+   "사무"
+  ],
+  "note": "입문용. 가벼운 게임과 편집.",
+  "tdp": 130,
+  "length_mm": 230
+ },
+ {
+  "id": "rx7600",
+  "category": "gpu",
+  "name": "라데온 RX 7600 8GB",
+  "price_krw": 330000,
+  "spec": "8GB · 전력 165W · 길이 205mm",
+  "tags": [
+   "가성비",
+   "게임"
+  ],
+  "note": "FHD 게이밍 가성비. 짧아서 작은 케이스에 유리.",
+  "tdp": 165,
+  "length_mm": 205
+ },
+ {
+  "id": "rtx4060",
+  "category": "gpu",
+  "name": "RTX 4060 8GB",
+  "price_krw": 400000,
+  "spec": "8GB · 전력 115W · 길이 240mm",
+  "tags": [
+   "게임",
+   "가성비",
+   "영상편집"
+  ],
+  "note": "FHD 게이밍 저전력 인기 모델.",
+  "tdp": 115,
+  "length_mm": 240
+ },
+ {
+  "id": "rtx4060ti",
+  "category": "gpu",
+  "name": "RTX 4060 Ti 8GB",
+  "price_krw": 560000,
+  "spec": "8GB · 전력 160W · 길이 250mm",
+  "tags": [
+   "게임",
+   "영상편집"
+  ],
+  "note": "QHD 게이밍 입문.",
+  "tdp": 160,
+  "length_mm": 250
+ },
+ {
+  "id": "rx7800xt",
+  "category": "gpu",
+  "name": "라데온 RX 7800 XT 16GB",
+  "price_krw": 700000,
+  "spec": "16GB · 전력 263W · 길이 267mm",
+  "tags": [
+   "게임"
+  ],
+  "note": "QHD 고성능, 16GB 대용량.",
+  "tdp": 263,
+  "length_mm": 267
+ },
+ {
+  "id": "rtx4070s",
+  "category": "gpu",
+  "name": "RTX 4070 SUPER 12GB",
+  "price_krw": 880000,
+  "spec": "12GB · 전력 220W · 길이 300mm",
+  "tags": [
+   "게임",
+   "영상편집",
+   "3D"
+  ],
+  "note": "QHD/4K 겸용 고성능. NVENC 인코딩 강점.",
+  "tdp": 220,
+  "length_mm": 300
+ },
+ {
+  "id": "rtx4080s",
+  "category": "gpu",
+  "name": "RTX 4080 SUPER 16GB",
+  "price_krw": 1550000,
+  "spec": "16GB · 전력 320W · 길이 340mm",
+  "tags": [
+   "3D",
+   "영상편집",
+   "게임"
+  ],
+  "note": "최상급 크리에이터/4K 게이밍. 큰 케이스와 큰 파워 필요.",
+  "tdp": 320,
+  "length_mm": 340
+ },
+ {
+  "id": "nvme-500",
+  "category": "ssd",
+  "name": "NVMe SSD 500GB",
+  "price_krw": 70000,
+  "spec": "PCIe 4.0 · 500GB",
+  "tags": [
+   "가성비",
+   "사무"
+  ],
+  "note": "OS와 기본 프로그램용."
+ },
+ {
+  "id": "nvme-1t",
+  "category": "ssd",
+  "name": "NVMe SSD 1TB",
+  "price_krw": 110000,
+  "spec": "PCIe 4.0 · 1TB",
+  "tags": [
+   "게임",
+   "코딩"
+  ],
+  "note": "권장 용량."
+ },
+ {
+  "id": "nvme-2t",
+  "category": "ssd",
+  "name": "NVMe SSD 2TB",
+  "price_krw": 200000,
+  "spec": "PCIe 4.0 · 2TB",
+  "tags": [
+   "영상편집",
+   "3D"
+  ],
+  "note": "대용량 작업용."
+ },
+ {
+  "id": "sata-1t",
+  "category": "ssd",
+  "name": "SATA SSD 1TB",
+  "price_krw": 90000,
+  "spec": "SATA · 1TB",
+  "tags": [
+   "가성비"
+  ],
+  "note": "속도는 느리지만 저렴."
+ },
+ {
+  "id": "psu-450",
+  "category": "psu",
+  "name": "파워 450W (80+ Bronze)",
+  "price_krw": 60000,
+  "spec": "450W",
+  "tags": [
+   "사무",
+   "가성비"
+  ],
+  "note": "내장그래픽 사무용 PC에 적합.",
+  "watts": 450
+ },
+ {
+  "id": "psu-550",
+  "category": "psu",
+  "name": "파워 550W (80+ Bronze)",
+  "price_krw": 70000,
+  "spec": "550W",
+  "tags": [
+   "가성비"
+  ],
+  "note": "보급형 그래픽카드까지 가능.",
+  "watts": 550
+ },
+ {
+  "id": "psu-650",
+  "category": "psu",
+  "name": "파워 650W (80+ Gold)",
+  "price_krw": 90000,
+  "spec": "650W",
+  "tags": [
+   "게임"
+  ],
+  "note": "중급 그래픽카드 권장.",
+  "watts": 650
+ },
+ {
+  "id": "psu-750",
+  "category": "psu",
+  "name": "파워 750W (80+ Gold)",
+  "price_krw": 120000,
+  "spec": "750W",
+  "tags": [
+   "게임",
+   "영상편집"
+  ],
+  "note": "고급 구성 권장.",
+  "watts": 750
+ },
+ {
+  "id": "psu-850",
+  "category": "psu",
+  "name": "파워 850W (80+ Gold)",
+  "price_krw": 160000,
+  "spec": "850W",
+  "tags": [
+   "영상편집",
+   "3D"
+  ],
+  "note": "최상급 그래픽카드까지.",
+  "watts": 850
+ },
+ {
+  "id": "psu-1000",
+  "category": "psu",
+  "name": "파워 1000W (80+ Platinum)",
+  "price_krw": 230000,
+  "spec": "1000W",
+  "tags": [
+   "3D"
+  ],
+  "note": "최고급/업그레이드 여유.",
+  "watts": 1000
+ },
+ {
+  "id": "case-matx",
+  "category": "case",
+  "name": "mATX 미니타워 케이스",
+  "price_krw": 60000,
+  "spec": "mATX/ITX · 그래픽카드 최대 300mm",
+  "tags": [
+   "가성비"
+  ],
+  "note": "가성비 케이스.",
+  "forms": [
+   "mATX",
+   "ITX"
+  ],
+  "max_gpu_mm": 300
+ },
+ {
+  "id": "case-compact",
+  "category": "case",
+  "name": "컴팩트 mATX 케이스",
+  "price_krw": 55000,
+  "spec": "mATX/ITX · 그래픽카드 최대 250mm",
+  "tags": [
+   "가성비",
+   "소형"
+  ],
+  "note": "작은 책상용. 큰 그래픽카드는 안 들어감.",
+  "forms": [
+   "mATX",
+   "ITX"
+  ],
+  "max_gpu_mm": 250
+ },
+ {
+  "id": "case-atx",
+  "category": "case",
+  "name": "ATX 미들타워 케이스",
+  "price_krw": 90000,
+  "spec": "ATX/mATX/ITX · 그래픽카드 최대 360mm",
+  "tags": [
+   "게임",
+   "영상편집"
+  ],
+  "note": "쿨링과 확장성 좋음.",
+  "forms": [
+   "ATX",
+   "mATX",
+   "ITX"
+  ],
+  "max_gpu_mm": 360
+ },
+ {
+  "id": "case-itx",
+  "category": "case",
+  "name": "ITX 소형 케이스",
+  "price_krw": 140000,
+  "spec": "ITX · 그래픽카드 최대 245mm",
+  "tags": [
+   "소형"
+  ],
+  "note": "초소형 PC용.",
+  "forms": [
+   "ITX"
+  ],
+  "max_gpu_mm": 245
+ }
+]

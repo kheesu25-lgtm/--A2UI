@@ -14,7 +14,20 @@
 html,body{height:100%}
 body{margin:0;background:var(--outer);color:var(--text);font:14px/1.55 var(--f-ui);display:flex;justify-content:center;align-items:center;overflow:hidden}
 
-/* ---------- 외장: 25px 빈 상단 베젤 · 어두운 화면 · 하단 조작부 ---------- */
+.build-summary{position:absolute;top:8px;left:9px;z-index:8;max-width:calc(100% - 18px)}
+.build-summary:not([hidden]){display:flex;flex-direction:column;align-items:flex-start}
+.screen:has(.build-summary:not([hidden])) #log{padding-top:46px}
+.build-summary summary{display:block;cursor:pointer;list-style:none;background:var(--crt);border:1px solid var(--ok);border-radius:3px;padding:5px 9px;color:var(--text)}
+.build-summary summary::-webkit-details-marker{display:none}
+.build-summary summary::after{content:' ▾';color:var(--ok)}
+.build-summary[open] summary::after{content:' ▴'}
+.build-summary-panel{position:absolute;top:calc(100% + 5px);left:0;z-index:9;width:min(320px,calc(100vw - 56px));max-width:min(320px,calc(100vw - 56px));max-height:min(55vh,420px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#69A285 transparent;margin:0;background:var(--crt);border:1px solid var(--ok);padding:9px 12px;box-shadow:0 5px 15px #0009}
+.build-summary[open] > .build-summary-panel{display:block}
+.build-summary-part{display:grid;gap:2px;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.build-summary-part small,.build-summary-part span{color:var(--mute)}
+.build-summary-total{position:sticky;bottom:-9px;background:var(--crt);border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;padding:7px 0;color:var(--ok)}
+
+ /* ---------- 외장: 25px 빈 상단 베젤 · 어두운 화면 · 하단 조작부 ---------- */
 .app{display:flex;flex-direction:column;width:100%;max-width:402px;height:100dvh;background:var(--shell);color:var(--ink);overflow:hidden;position:relative}
 @media (min-width:450px){
   /* 비율 고정: 402x854로 그린 뒤 창이 작으면 전체를 같은 비율로 축소(--s는 app.js가 계산) */
@@ -25,9 +38,14 @@ body{margin:0;background:var(--outer);color:var(--text);font:14px/1.55 var(--f-u
 .screen{flex:1;min-height:0;margin:0;border:10px solid transparent;border-radius:22px;color:var(--text);position:relative;overflow:hidden;
   background:linear-gradient(180deg,#111815,#080d0a) padding-box,linear-gradient(180deg,#929a95,#edf0ec) border-box;
   box-shadow:inset 0 5px 12px rgba(0,0,0,.82),0 2px 4px rgba(83,89,81,.33)}
-.screen::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:12px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,transparent 1px 3px)}
-#log{height:100%;overflow-y:auto;overflow-x:hidden;padding:12px 16px 12px;scroll-behavior:smooth;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-#log::-webkit-scrollbar{width:6px}#log::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+.screen::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:12px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.010) 0 1px,transparent 1px 3px)}
+#log{height:100%;overflow-y:auto;overflow-x:hidden;padding:12px 16px 12px;scroll-behavior:smooth;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#69A285 transparent}
+@supports selector(::-webkit-scrollbar){
+  #log,.build-summary-panel{scrollbar-width:auto;scrollbar-color:auto}
+  #log::-webkit-scrollbar,.build-summary-panel::-webkit-scrollbar{width:4px}
+  #log::-webkit-scrollbar-track,.build-summary-panel::-webkit-scrollbar-track{background:transparent}
+  #log::-webkit-scrollbar-thumb,.build-summary-panel::-webkit-scrollbar-thumb{background:#69A285;border-radius:0}
+}
 
 /* ---------- 조작부: 개별 키캡 (공통 받침 없음) ---------- */
 .controls{flex:none;padding:13px 16px 16px;display:flex;flex-direction:column;gap:8px}   /* 피그마 Bottom Bar: 좌우 16, 입력창-탭바 간격 8 */
@@ -40,18 +58,18 @@ body{margin:0;background:var(--outer);color:var(--text);font:14px/1.55 var(--f-u
 .in{display:flex;gap:10px;align-items:center}
 #txt{flex:1;min-width:0;height:46px;padding:0 18px;border-radius:999px;border:1px solid var(--key-edge);background:#fff;color:var(--ink);font:14px var(--f-ui);box-shadow:inset 0 2px 4px rgba(0,0,0,.08)}
 #txt::placeholder{color:#6b726f}
-.mic{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--key-dark);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 0 #1a1f1e}
-.mic svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.mic.rec{background:var(--key-red);animation:pulse 1s infinite}
-@keyframes pulse{50%{opacity:.6}}
-/* 전송 버튼: 마이크와 같은 지름의 원형. 계측기의 빨간 노브(톱니 링 + 빨간 캡)를 본뜸 */
-.go{flex:none;width:46px;height:46px;padding:0;border:0;border-radius:50%;color:#fff;font:700 12px var(--f-ui);letter-spacing:-.02em;cursor:pointer;display:flex;align-items:center;justify-content:center;
-  text-shadow:0 1px 1px rgba(60,10,6,.7);box-shadow:0 3px 0 #1a1f1e,inset 0 0 0 1px rgba(0,0,0,.35);
+.mic,.go{flex:none;width:46px;height:46px;padding:0;border:0;border-radius:50%;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 0 #1a1f1e,inset 0 0 0 1px rgba(0,0,0,.35);
   background:
     radial-gradient(circle closest-side at 36% 28%,rgba(255,255,255,.38),transparent 34%),
-    radial-gradient(circle closest-side,#df4b3e 0 64%,#8f2219 68%,#8f2219 71%,#171b1a 73%,#171b1a 85%,transparent 88%),
+    radial-gradient(circle closest-side,var(--knob-face) 0 64%,var(--knob-edge) 68% 71%,#171b1a 73% 85%,transparent 88%),
     repeating-conic-gradient(#323836 0 7deg,#161a19 7deg 14deg)}
-.go:active{transform:translateY(2px);box-shadow:0 1px 0 #1a1f1e,inset 0 0 0 1px rgba(0,0,0,.35);filter:brightness(.92)}
+.mic{--knob-face:#242424;--knob-edge:#090909}
+.mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mic.rec{--knob-face:var(--key-red);--knob-edge:#8f2219;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.6}}
+.go{--knob-face:#df4b3e;--knob-edge:#8f2219;font:700 12px var(--f-ui);letter-spacing:-.02em;text-shadow:0 1px 1px rgba(60,10,6,.7)}
+.mic:active,.go:active{transform:translateY(2px);box-shadow:0 1px 0 #1a1f1e,inset 0 0 0 1px rgba(0,0,0,.35);filter:brightness(.92)}
 #hint{font-size:12px;color:#4d5451;min-height:0}#hint:empty{display:none}
 .tabbar{display:flex;gap:2px;padding:5px 5px 3px;height:60px}                       /* 피그마 Tab Bar: 안쪽 5, 탭 사이 2, 탭 높이 52 */
 .tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px 6px;background:var(--key);border:1px solid var(--key-edge);border-radius:6px;box-shadow:0 2px 0 var(--key-shadow);color:#3a403e;font:500 11px var(--f-ui);cursor:pointer}
@@ -105,7 +123,10 @@ hr.a-div{border:0;border-top:1px solid var(--line);width:100%}
 .picker .lab{margin-bottom:8px;font-weight:700;color:var(--neon)}
 .picker .lab:empty{display:none}
 .item{display:flex;flex-direction:column;gap:6px}
-.item.featured{border:1.5px solid var(--neon)}
+.item.featured:not([data-part-id]){border:1.5px solid var(--neon)}
+.item[data-part-id].is-selected{border-color:var(--ok);box-shadow:none}
+.item[data-part-id].is-pending{border-color:var(--warn);box-shadow:none}
+.item[data-part-id]:not(.off):active,.btn:not(:disabled):active,.chip-btn:active,.use-btn:active,.menu-chip:active{background-color:var(--sel-bg)}
 .item.off{opacity:.55}
 .item .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .item .nm,.nm{font-weight:700;color:var(--text)}
@@ -266,7 +287,7 @@ details.sec summary{cursor:pointer;font-weight:600;color:var(--mute)}details.sec
 .use-btn{background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:2px;padding:12px 8px;font:600 15px var(--f-ui);cursor:pointer;text-align:center}
 .use-btn[aria-pressed=true]{background:var(--sel-bg);border:2px solid var(--sel-line);color:var(--sel-text);font-weight:700;padding:11px 7px}
 .use-btn[aria-pressed=true]::before{content:"✓ "}
-.use-btn:hover{border-color:var(--grid);color:var(--text)}
+.use-btn:not([aria-pressed=true]):hover{border-color:var(--grid);color:var(--text)}
 .use-btn:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
 
 /* 새 채팅 키와 전송 버튼은 같은 크기 */
@@ -321,3 +342,16 @@ details.sec[hidden]{display:none}
   background:transparent;border:1.5px solid #fff;border-radius:18px 18px 4px 18px;color:#fff;font-weight:600;box-shadow:none}
 #log .bubble.user::after{content:"";position:absolute;right:-6.5px;bottom:7px;width:10px;height:10px;background:#0f1713;
   border-top:1.5px solid #fff;border-right:1.5px solid #fff;transform:rotate(45deg)}
+
+.quote-overview{display:grid;gap:5px;padding:12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;font-family:var(--f-ui);overflow-wrap:anywhere}
+.quote-overview h2{font-size:14px;margin:0}
+.quote-total{font:26px/1.1 var(--f-mono);color:var(--neon)}
+.quote-details{justify-self:start;margin-top:5px;padding:7px 10px;background:transparent;border:1px solid var(--ok);border-radius:3px;color:var(--text);font:inherit;cursor:pointer}
+.quote-details:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
+.quote-change{color:var(--ok);font-family:var(--f-ui);padding:6px 0}
+.quote-part-row{display:grid;grid-template-columns:5em minmax(0,1fr);column-gap:8px;align-items:baseline;font-size:13px}
+.quote-part-label{color:var(--mute)}
+.build-summary-part{grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline}
+.build-summary-part small,.build-summary-part strong{grid-column:1/-1}
+.build-summary-part span{grid-column:1}
+.build-summary-part b{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}

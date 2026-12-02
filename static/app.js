@@ -338,13 +338,18 @@ const CATALOG = {
       const b = el('button', 'use-btn', String(X.v(o.label))); b.type = 'button';
       b.setAttribute('aria-pressed', cur().includes(o.value));
       b.onclick = () => {
+        if (!c.multi && busy) return;
         let v = cur().slice();
         if (c.multi) {                                   // 여러 개 선택: 눌러서 켜고 끄고, 고른 작업의 세부 설정만 보인다
           v = v.includes(o.value) ? v.filter(x => x !== o.value) : [...v, o.value];
           if (path) setPath(X.s, path, v);
           [...g.children].forEach((x, k) => x.setAttribute('aria-pressed', v.includes(c.options[k].value)));
           syncShowWhen(X.sid);
-        } else { if (path) setPath(X.s, path, [o.value]); dispatchAction(X.sid, c, o.label); }
+        } else {
+          if (path) setPath(X.s, path, [o.value]);
+          [...g.children].forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+          dispatchAction(X.sid, c, o.label);
+        }
       };
       g.append(b);
     });
@@ -392,12 +397,28 @@ const CATALOG = {
     if (c.spec) d.append(el('div', 'a-text caption', c.spec));
     const bd = el('div', 'specs');
     if (c.tag) bd.append(withIcon('badge ok', 'check', c.tag));
-    if (!(c.notes && c.notes.length && c.disabled)) bd.append(CATALOG.CompatBadge({ status: c.status, text: { ok: '호환 OK', warn: '확인 필요', error: '호환 불가' }[c.status] || '' }));
-    (c.notes || []).forEach(n => bd.append(withIcon('badge ' + (['ok', 'warn', 'error'].includes(n.tone) ? n.tone : 'warn'), { ok: 'check', warn: 'alert', error: 'x' }[n.tone] || 'alert', String(n.text))));
-    d.append(bd);
+    if (['warn', 'error'].includes(c.status) && !(c.disabled && c.notes?.length)) {
+      bd.append(CATALOG.CompatBadge({ status: c.status, text: c.status === 'error' ? '호환 불가' : '확인 필요' }));
+    }
+    for (const note of c.notes || []) {
+      bd.append(note.tone === 'ok'
+        ? el('span', 'a-text caption', String(note.text))
+        : withIcon('badge ' + (note.tone === 'error' ? 'error' : 'warn'), note.tone === 'error' ? 'x' : 'alert', String(note.text)));
+    }
+    if (bd.childElementCount) d.append(bd);
     const b = actionBtn(c.actionLabel || '선택', c.tag ? 'primary' : '', c, X); b.classList.add('act');
     if (c.disabled) { b.disabled = true; b.setAttribute('aria-disabled', 'true'); }
-    d.append(b); return d;
+    d.append(b);
+    const event = c.action?.event;
+    if (['wizard_pick', 'pick_part'].includes(event?.name)) {
+      const id = resolve(X.s, event.context || {}).id;
+      if (typeof id === 'string' && id !== 'none') {
+        d.dataset.partId = id;
+        d.dataset.partLabel = b.textContent;
+        paintPartSelection(d);
+      }
+    }
+    return d;
   },
   /* 도메인 커스텀: 부품별 선택의 진행 단계 (✓ 지난 단계 / 현재 / 남은 단계) */
   Stepper: c => {
@@ -503,7 +524,21 @@ let turnBox = null;      // 지금 응답의 묶음: 도우미 말 + 화면(카�
 function newTurn() { turnBox = el('div', 'turn'); log.append(turnBox); return turnBox; }
 function bubble(cls, t, parent) { const b = el('div', 'bubble ' + cls, t); (parent || log).append(b); if (!parent) toBottom(); return b; }
 
+let pendingPartId = null;
+function paintPartSelection(card) {
+  const id = card.dataset.partId;
+  const selected = Object.values(state?.build || {}).includes(id);
+  const pending = pendingPartId === id;
+  card.classList.toggle('is-selected', selected);
+  card.classList.toggle('is-pending', pending);
+  const button = card.querySelector('.act');
+  if (button && !button.disabled) button.textContent = pending ? '선택 중…' : selected ? '현재 구성에 포함' : card.dataset.partLabel;
+}
+function syncPartSelection() {
+  log.querySelectorAll('[data-part-id]').forEach(paintPartSelection);
+}
 function dispatchAction(sid, comp, label) {
+  if (busy) return;
   const s = surfaces[sid], ev = comp.action && comp.action.event; if (!s || !ev) return;
   const ctxVals = resolve(s, ev.context || {});
   const tabOf = { restart: 'home', guide_menu: 'guide', show_guide: 'guide', show_my_pc: 'mypc', show_settings: 'mypc', settings_details: 'mypc', save_settings: 'mypc', clear_settings: 'mypc', ask_build_conditions: 'pc', pick_use: 'pc', use_submit: 'pc', use_generic: 'pc', set_build_conditions: 'pc', check_my_pc: 'pc', start_wizard: 'pc', wizard_pick: 'pc', wizard_back: 'pc', wizard_goto: 'pc', wizard_auto: 'pc' };
@@ -516,6 +551,11 @@ function dispatchAction(sid, comp, label) {
 async function send(payload, userLabel) {
   if (busy) return; if (reveal) reveal.flush(); speechSynthesis.cancel();
   if (userLabel) bubble('user', userLabel);
+  const action = payload.action;
+  if (['pick_part', 'wizard_pick'].includes(action?.name) && action.context?.id !== 'none') {
+    pendingPartId = action.context?.id || null;
+    syncPartSelection();
+  }
   busy = true; ctrl = new AbortController(); const g = gen;   // 새 채팅 이후엔 이전 요청의 결과를 버린다
   const wait = bubble('bot wait', ''); const dots = el('span', 'dots'); dots.innerHTML = '<span></span><span></span><span></span>';
   const cancel = el('button', 'link', '취소'); wait.append(dots, el('span', '', '찾아보는 중…'), cancel);
@@ -524,12 +564,12 @@ async function send(payload, userLabel) {
   try {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
     if (!r.ok) throw new Error('서버 오류 ' + r.status);
-    const d = await r.json(); wait.remove(); if (g !== gen) return; render(d, payload, userLabel);
+    const d = await r.json(); wait.remove(); if (g !== gen) return; await render(d, payload, userLabel);
   } catch (e) {
     wait.remove(); if (g !== gen) return;
     const b = bubble('bot', e.name === 'AbortError' ? '요청을 취소했어요.' : '서버에 연결하지 못했어요. (' + e.message + ') ');
     if (e.name !== 'AbortError') { const rt = el('button', 'link', '다시 시도'); rt.onclick = () => { b.remove(); send(payload); }; b.append(rt); }
-  } finally { if (g === gen) busy = false; }
+  } finally { if (g === gen) { busy = false; pendingPartId = null; syncPartSelection(); } }
 }
 
 /* ---- 내 컴퓨터: 이 브라우저(localStorage)에만 저장. 서버에는 저장하지 않는다 ---- */
@@ -544,8 +584,81 @@ function loadSettings() { try { const v = JSON.parse(localStorage.getItem(SETTIN
 function saveSettings(v) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(v)); } catch (e) { hint.textContent = '이 브라우저에는 저장할 수 없어요(저장 공간 차단).'; } }
 function clearSettings() { try { localStorage.removeItem(SETTINGS_KEY); } catch (e) { /* 무시 */ } }
 
-function render(d, payload, userLabel) {
+const buildSummary = $('buildSummary');
+const BUILD_CAT_LABELS = { cpu:'CPU', mb:'메인보드', ram:'메모리', gpu:'그래픽카드', ssd:'저장장치', psu:'파워', case:'케이스' };
+const buildPartCatalog = fetch('/static/pc_parts.json').then(r => r.ok ? r.json() : []).then(rows =>
+  Object.fromEntries(rows.map(part => [part.id, part]))).catch(() => ({}));
+function summaryFromBuildState(value, catalog) {
+  const parts = Object.entries(value?.build || {}).flatMap(([category, id]) => {
+    const part = catalog[id];
+    return part ? [{ category: BUILD_CAT_LABELS[category] || category, name: part.name,
+      spec: part.spec || '', price: part.price_krw || 0 }] : [];
+  });
+  return parts.length ? { parts, total: parts.reduce((sum, part) => sum + Number(part.price || 0), 0) } : null;
+}
+let currentBuildSummary = null;
+
+function quoteOverview(data) {
+  const card = el('section', 'quote-overview');
+  card.append(el('h2', '', 'PC 견적 요약'), el('strong', 'quote-total', won(data.total)));
+  const keyParts = data.parts.filter(part => /^(CPU|GPU|그래픽카드|그래픽 카드|메모리|RAM)$/i.test(part.category));
+  for (const part of (keyParts.length ? keyParts : data.parts).slice(0, 3)) {
+    const row = el('div', 'quote-part-row');
+    row.append(el('span', 'quote-part-label', part.category), el('span', '', part.name));
+    card.append(row);
+  }
+  const button = el('button', 'quote-details', '부품 ' + data.parts.length + '개 보기 ▾');
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    if (buildSummary.hidden) return;
+    buildSummary.open = true;
+    buildSummary.querySelector('summary').focus({ preventScroll: true });
+  });
+  card.append(button);
+  return card;
+}
+
+function quoteChange(before, after) {
+  const old = new Map(before.parts.map(part => [part.category, part]));
+  const next = new Map(after.parts.map(part => [part.category, part]));
+  const changed = [...new Set([...old.keys(), ...next.keys()])].filter(category => {
+    const a = old.get(category), b = next.get(category);
+    return a?.name !== b?.name || a?.spec !== b?.spec || a?.price !== b?.price;
+  });
+  const delta = after.total - before.total;
+  if (!changed.length && !delta) return '';
+  return (changed.length ? changed.join('·') + ' 변경 · ' : '') +
+    '총액 ' + (delta ? (delta > 0 ? '+' : '−') + won(Math.abs(delta)) : '변동 없음');
+}
+
+function updateBuildSummary(data) {
+  currentBuildSummary = data;
+  buildSummary.hidden = !data;
+  if (!data) { buildSummary.open = false; return; }
+  $('buildPartCount').textContent = data.parts.length + '개';
+  const rows = data.parts.map(part => {
+    const row = el('div', 'build-summary-part');
+    row.append(el('small', '', part.category), el('strong', '', part.name),
+      el('span', '', part.spec), el('b', '', won(part.price)));
+    return row;
+  });
+  $('buildParts').replaceChildren(...(rows.length ? rows : [el('p', '', '아직 선택한 부품이 없어요.')]));
+  $('buildTotal').textContent = won(data.total);
+}
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && buildSummary.open) {
+    buildSummary.open = false;
+    buildSummary.querySelector('summary').focus();
+  }
+});
+
+async function render(d, payload, userLabel) {
   state = d.state;
+  const summary = d.build_summary || summaryFromBuildState(d.state, await buildPartCatalog);
+  const previous = currentBuildSummary;
+  updateBuildSummary(summary);
+  const buildRequest = ['use_submit', 'set_build_conditions'].includes(payload.action?.name);
+  if (d.open_build_summary || buildRequest) buildSummary.open = false;
   if (d.save_my_pc) saveMyPc(d.save_my_pc);
   if (d.clear_my_pc) clearMyPc();
   if (d.save_settings) saveSettings(d.save_settings);
@@ -553,6 +666,17 @@ function render(d, payload, userLabel) {
   const u = payload.message || (payload.action && (payload.action.userMessage || userLabel)) || '';
   if (u) history.push({ role: 'user', text: u });
   const turn = newTurn(), steps = [];
+  if (summary?.parts.length) {
+    const change = previous?.parts.length && !buildRequest ? quoteChange(previous, summary) : '';
+    if (change) {
+      const status = el('div', 'quote-change', change);
+      status.setAttribute('role', 'status');
+      steps.push(() => turn.append(status));
+    }
+    if (buildRequest || d.open_build_summary || !previous?.parts.length) {
+      steps.push(() => turn.append(quoteOverview(summary)));
+    }
+  }
   if (d.speech) {
     history.push({ role: 'model', text: d.speech });
     // 같은 문장이 화면(카드)에도 그대로 들어 있으면 말풍선은 한 번만 보여 준다(소리는 그대로 읽는다)
@@ -634,8 +758,8 @@ function newChat() {
   speechSynthesis.cancel();                        // 읽는 중이던 음성 중지
   if (rec && mic.classList.contains('rec')) { try { rec.abort(); } catch (e) {} }
   Object.keys(surfaces).forEach(k => delete surfaces[k]);
-  log.replaceChildren(); history.length = 0; state = null; busy = false; turnBox = null; setTab('home');
-  txt.value = ''; hint.textContent = '';
+  log.replaceChildren(); history.length = 0; state = null; busy = false; pendingPartId = null; turnBox = null; setTab('home');
+  txt.value = ''; hint.textContent = ''; updateBuildSummary(null);
   start().then(() => log.scrollTo({ top: 0 })); txt.focus();
 }
 $('newChat').onclick = newChat;

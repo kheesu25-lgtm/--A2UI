@@ -96,7 +96,16 @@ def brief(text, sentences=2, limit=120):
 
 
 def pack(speech, messages, state):
-    return {"speech": speech, "messages": messages, "state": state}
+    parts = parts_of(state.get("build") or {})
+    summary = None
+    if state.get("wizard") is not None or (parts and (state.get("profile") or {}).get("mode") == "build"):
+        summary = {
+            "parts": [{"category": CAT_LABEL[c], "name": parts[c]["name"],
+                       "spec": parts[c]["spec"], "price": parts[c]["price_krw"]}
+                      for c in CATS if c in parts],
+            "total": total(state.get("build") or {}),
+        }
+    return {"speech": speech, "messages": messages, "state": state, "build_summary": summary}
 
 
 def parse_json(t):
@@ -676,7 +685,9 @@ def handle_action(req, state):
         state["build"] = {}
         if not p.get("budget_man"):
             return pack("예산은 어느 정도로 생각하세요?", S.ask_build_conditions(p, " ".join(notes) or None), state), None
-        return build_flow(state, "", notes), None
+        out = build_flow(state, "", notes)
+        out["open_build_summary"] = bool((out.get("build_summary") or {}).get("parts"))
+        return out, None
     if name in ("pick_use", "use_generic"):          # PC 용도별 질문: 용도 선택 -> 세부 질문(채팅) / 일반 기준으로 바로
         if not S.build_enabled():
             return pack("지금은 노트북 추천만 지원해요.", S.welcome(), state), None
@@ -710,6 +721,7 @@ def handle_action(req, state):
                 return pack("내 컴퓨터 사양이 필요해요.", S.ask_build_conditions(p, " ".join(["‘3. 내 컴퓨터’에 CPU·그래픽카드를 입력해 주세요."] + notes)), state) | res_extra, None
             return pack("내 PC로 돌아가는지 확인해 봤어요.", S.my_pc_view(p, ids, " ".join(notes) or None), state) | res_extra, None
         out = build_flow(state, "", notes)
+        out["open_build_summary"] = bool((out.get("build_summary") or {}).get("parts"))
         return out | res_extra, None
     if name == "price_compare":
         if not state.get("build"):

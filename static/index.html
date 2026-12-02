@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=VT323&display=swap">
-  <link rel="stylesheet" href="/static/crt.css?v=46">
+  <link rel="stylesheet" href="/static/crt.css?v=54">
 </head>
 <body>
   <div class="app">
@@ -18,6 +18,13 @@
     <div class="bezel" aria-hidden="true"></div>
     <div class="screen">
       <main id="log" aria-live="polite"></main>
+      <details class="build-summary" id="buildSummary" hidden>
+        <summary>현재 구성 <span id="buildPartCount"></span></summary>
+        <div class="build-summary-panel">
+          <div id="buildParts"></div>
+          <div class="build-summary-total">부품 합계 <strong id="buildTotal"></strong></div>
+        </div>
+      </details>
     </div>
 
     <!-- 하단 조작부 -->
@@ -96,6 +103,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=33"></script>
+  <script src="/static/app.js?v=37"></script>
 </body>
 </html>

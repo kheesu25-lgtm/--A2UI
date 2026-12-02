@@ -13,6 +13,14 @@
 | 부품 가이드 | PC 부품의 역할과 선택 기준을 살펴봅니다. |
 | 내 컴퓨터 | 현재 PC 사양을 저장하고, 필요할 때 추천 구성과 비교합니다. |
 
+## 최신 변경사항
+
+- PC 견적 답변 상단에 총액과 CPU·GPU·메모리 요약을 보여줍니다.
+- 부품 상세는 기본으로 접혀 있습니다. 답변 안의 버튼이나 좌측 상단 고정 버튼으로 열 수 있으며, 부품을 바꾸면 구성과 합계가 갱신됩니다.
+- 부품을 변경한 뒤 바뀐 항목과 총액 차이를 표시합니다.
+- 메인 화면과 부품 상세의 CRT 스크롤바를 통일하고, 가격을 오른쪽으로 정렬했습니다. 반복되는 호환 칩과 본문 스캔라인을 줄였습니다.
+- [Figma 견적 화면](https://www.figma.com/design/YxjVr7nEkJO163aZwyuul2/A2UI?node-id=52-1581)과 [견적 요약 컴포넌트](https://www.figma.com/design/YxjVr7nEkJO163aZwyuul2/A2UI?node-id=124-1757)에 반영했습니다.
+
 ## 구현
 
 - **A2UI** · 서버가 `createSurface`, `updateComponents`, `updateDataModel` 메시지를 보내면 브라우저가 [커스텀 카탈로그](catalog/laptop_catalog.json)를 바탕으로 화면을 렌더링합니다.
