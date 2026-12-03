@@ -543,10 +543,29 @@ function dispatchAction(sid, comp, label) {
   send({ action }, (label || '').replace(/^[^\w가-힣]+/, '').trim() || ev.name);
 }
 
+const quoteSubmitActions = new Set(['use_submit', 'set_build_conditions']);
+let quoteStartedAt = null;
+
+function trackAnalytics(event, params = {}) {
+  (window.dataLayer ||= []).push({ event, ...params });
+}
+
+function startQuote() {
+  if (quoteStartedAt !== null) return;
+  quoteStartedAt = performance.now();
+  trackAnalytics('quote_start');
+}
+
 async function send(payload, userLabel) {
   if (busy) return; if (reveal) reveal.flush(); speechSynthesis.cancel();
   if (userLabel) bubble('user', userLabel);
   const action = payload.action;
+  if (action?.name === 'restart') quoteStartedAt = null;
+  if (['ask_build_conditions', 'pick_use'].includes(action?.name)) startQuote();
+  if (quoteSubmitActions.has(action?.name)) {
+    startQuote();
+    trackAnalytics('quote_submit');
+  }
   if (['pick_part', 'wizard_pick'].includes(action?.name) && action.context?.id !== 'none') {
     pendingPartId = action.context?.id || null;
     syncPartSelection();
@@ -592,6 +611,13 @@ function summaryFromBuildState(value, catalog) {
   return parts.length ? { parts, total: parts.reduce((sum, part) => sum + Number(part.price || 0), 0) } : null;
 }
 let currentBuildSummary = null;
+let detailEntryPoint = 'pinned_button';
+buildSummary.addEventListener('toggle', () => {
+  if (buildSummary.open && !buildSummary.hidden) {
+    trackAnalytics('parts_detail_open', { entry_point: detailEntryPoint });
+  }
+  detailEntryPoint = 'pinned_button';
+});
 
 function quoteOverview(data) {
   const card = el('section', 'quote-overview');
@@ -606,6 +632,7 @@ function quoteOverview(data) {
   button.type = 'button';
   button.addEventListener('click', () => {
     if (buildSummary.hidden) return;
+    if (!buildSummary.open) detailEntryPoint = 'summary_card';
     buildSummary.open = true;
     buildSummary.querySelector('summary').focus({ preventScroll: true });
   });
@@ -652,7 +679,7 @@ async function render(d, payload, userLabel) {
   const summary = d.build_summary || summaryFromBuildState(d.state, await buildPartCatalog);
   const previous = currentBuildSummary;
   updateBuildSummary(summary);
-  const buildRequest = ['use_submit', 'set_build_conditions'].includes(payload.action?.name);
+  const buildRequest = quoteSubmitActions.has(payload.action?.name);
   if (d.open_build_summary || buildRequest) buildSummary.open = false;
   if (d.save_my_pc) saveMyPc(d.save_my_pc);
   if (d.clear_my_pc) clearMyPc();
@@ -669,7 +696,13 @@ async function render(d, payload, userLabel) {
       steps.push(() => turn.append(status));
     }
     if (buildRequest || d.open_build_summary || !previous?.parts.length) {
-      steps.push(() => turn.append(quoteOverview(summary)));
+      steps.push(() => {
+        turn.append(quoteOverview(summary));
+        if (buildRequest && d.open_build_summary && quoteStartedAt !== null) {
+          trackAnalytics('quote_result_view', { elapsed_ms: Math.round(performance.now() - quoteStartedAt) });
+          quoteStartedAt = null;
+        }
+      });
     }
   }
   if (d.speech) {
@@ -755,6 +788,7 @@ function newChat() {
   Object.keys(surfaces).forEach(k => delete surfaces[k]);
   log.replaceChildren(); history.length = 0; state = null; busy = false; pendingPartId = null; turnBox = null; setTab('home');
   txt.value = ''; hint.textContent = ''; updateBuildSummary(null);
+  quoteStartedAt = null;
   start().then(() => log.scrollTo({ top: 0 })); txt.focus();
 }
 $('newChat').onclick = newChat;
