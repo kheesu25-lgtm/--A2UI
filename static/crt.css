@@ -70,7 +70,7 @@ body{margin:0;background:var(--outer);color:var(--text);font:14px/1.55 var(--f-u
 .mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .mic.rec{--knob-face:var(--key-red);--knob-edge:#8f2219;animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.6}}
-.go{--knob-face:#df4b3e;--knob-edge:#8f2219;font:700 12px var(--f-ui);letter-spacing:-.02em;text-shadow:0 1px 1px rgba(60,10,6,.7)}
+.go{--knob-face:#c93a2e;--knob-edge:#8f2219;font:700 12px var(--f-ui);letter-spacing:-.02em;text-shadow:0 1px 1px rgba(60,10,6,.7)}
 .mic:active,.go:active{transform:translateY(2px);box-shadow:0 1px 0 #1a1f1e,inset 0 0 0 1px rgba(0,0,0,.35);filter:brightness(.92)}
 #hint{font-size:12px;color:#4d5451;min-height:0}#hint:empty{display:none}
 .tabbar{display:flex;gap:2px;padding:5px 5px 3px;height:60px}                       /* 피그마 Tab Bar: 안쪽 5, 탭 사이 2, 탭 높이 52 */
