@@ -619,7 +619,7 @@ buildSummary.addEventListener('toggle', () => {
   detailEntryPoint = 'pinned_button';
 });
 
-function quoteOverview(data) {
+function quoteOverview(data, use) {
   const card = el('section', 'quote-overview');
   card.append(el('h2', '', 'PC 견적 요약'), el('strong', 'quote-total', won(data.total)));
   const keyParts = data.parts.filter(part => /^(CPU|GPU|그래픽카드|그래픽 카드|메모리|RAM)$/i.test(part.category));
@@ -637,6 +637,25 @@ function quoteOverview(data) {
     buildSummary.querySelector('summary').focus({ preventScroll: true });
   });
   card.append(button);
+  const copyButton = el('button', 'quote-details', '견적 복사');
+  copyButton.type = 'button';
+  const copyStatus = el('span', '', '');
+  copyStatus.setAttribute('role', 'status');
+  copyButton.addEventListener('click', async () => {
+    copyButton.disabled = true;
+    copyStatus.textContent = '';
+    try {
+      const lines = data.parts.map(part => `${part.category}: ${part.name} · ${won(part.price)}`);
+      await navigator.clipboard.writeText(['PC 견적', ...lines, `총액: ${won(data.total)}`].join('\n'));
+      trackAnalytics('copy_code', { use: use || 'unspecified', format: 'text' });
+      copyStatus.textContent = '견적을 복사했어요.';
+    } catch {
+      copyStatus.textContent = '복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.';
+    } finally {
+      copyButton.disabled = false;
+    }
+  });
+  card.append(copyButton, copyStatus);
   return card;
 }
 
@@ -695,9 +714,9 @@ async function render(d, payload, userLabel) {
       status.setAttribute('role', 'status');
       steps.push(() => turn.append(status));
     }
-    if (buildRequest || d.open_build_summary || !previous?.parts.length) {
+    if (buildRequest || d.open_build_summary || !previous?.parts.length || change) {
       steps.push(() => {
-        turn.append(quoteOverview(summary));
+        turn.append(quoteOverview(summary, d.state?.profile?.use));
         if (buildRequest && d.open_build_summary && quoteStartedAt !== null) {
           trackAnalytics('quote_result_view', { elapsed_ms: Math.round(performance.now() - quoteStartedAt) });
           quoteStartedAt = null;
