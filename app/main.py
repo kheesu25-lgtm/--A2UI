@@ -843,16 +843,18 @@ def handle_action(req, state):
     if name == "show_build":
         return pack("현재 구성이에요.", S.build_view(state["build"], p), state), None
     if name == "change_part" and ctx.get("category") in CATS:
-        return pack(f"{ctx['category']} 후보예요. 호환되는 순서로 보여드려요.",
-                    S.part_options(state["build"], ctx["category"]), state), None
+        return pack(f"{CAT_LABEL[ctx['category']]} 후보예요. 호환되는 순서로 보여드려요.",
+                    S.part_options(state["build"], ctx["category"], p), state), None
     if name == "pick_part" and ctx.get("category") in CATS and ctx.get("id") in PART_BY_ID \
             and PART_BY_ID[ctx["id"]]["category"] == ctx["category"]:
+        before = dict(state["build"])
         state["build"][ctx["category"]] = ctx["id"]
         track(state, "part_change", detail=ctx["category"])
-        return pack("부품을 바꿨어요.", S.build_view(state["build"], p), state), None
+        return pack("부품을 바꿨어요.", S.build_view(state["build"], p, before=before), state), None
     if name == "remove_part" and ctx.get("category") == "gpu":
+        before = dict(state["build"])
         state["build"].pop("gpu", None)
-        return pack("그래픽카드를 뺐어요.", S.build_view(state["build"], p), state), None
+        return pack("그래픽카드를 뺐어요.", S.build_view(state["build"], p, before=before), state), None
     if name == "finalize":
         if missing(state["build"]) or any(i["level"] == "error" for i in check_build(state["build"])):
             return pack("호환 문제나 빠진 부품이 있어서 확정할 수 없어요.", S.build_view(state["build"], p), state), None

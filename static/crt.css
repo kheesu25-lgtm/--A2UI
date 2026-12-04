@@ -147,6 +147,7 @@ hr.a-div{border:0;border-top:1px solid var(--crt-line);width:100%}
 .item .act{margin-top:6px;align-self:flex-start}
 .reason{color:var(--signal-ready);font-size:14px}
 .specs{display:flex;flex-wrap:wrap;gap:6px}
+.item .specs>.caption{flex-basis:100%}
 .spec{border:1px solid var(--crt-line);border-radius:2px;padding:2px 8px;font-size:12px;color:var(--phosphor-text-dim)}
 .spec.good{color:var(--signal-ready);border-color:var(--signal-ready)}.spec.warn{color:var(--signal-playable);border-color:var(--signal-playable)}
 

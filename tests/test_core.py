@@ -42,6 +42,19 @@ def test_surfaces_valid():
         valid_stream(msgs)
 
 
+def test_part_swap_shows_price_and_performance_change():
+    profile = {"budget_man": 100, "titles": []}
+    build = {**ok_build}
+    listed = json.dumps(S.part_options(build, "ram", profile), ensure_ascii=False)
+    assert "총액" in listed and "비교 기준" in listed and "예산" in listed
+    other = next(p["id"] for p in main.S.PARTS if p["category"] == "ram" and p["id"] != build["ram"])
+    after = {**build, "ram": other}
+    msgs = S.build_view(after, profile, before=build)
+    valid_stream(msgs)
+    assert "바꾼 결과" in json.dumps(msgs, ensure_ascii=False)
+    assert "바꾼 결과" not in json.dumps(S.build_view(build, profile, before=build), ensure_ascii=False)
+
+
 def test_build_can_be_disabled():
     os.environ["ENABLE_BUILD"] = "0"
     c = TestClient(main.app)

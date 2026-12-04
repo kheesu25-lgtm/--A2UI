@@ -642,12 +642,14 @@ def no_result(profile, why):
 
 
 # ---------- PC 조립 ----------
-def build_view(build, profile, note=None):
+def build_view(build, profile, note=None, before=None):
     s = Surface()
     P = parts_of(build)
     budget = profile.get("budget_man")
     kids = [s.add("Heading", text="PC 조립 견적" + (f" · 예산 {budget}만원" if budget else ""),
                   sub=note or "부품 옆 ‘바꾸기’로 호환되는 다른 부품을 고를 수 있어요.")]
+    if before is not None and before != build:
+        kids += change_result(s, before, build, profile)
     issues = check_build(build)
     st = status_of(build)
     miss = missing(build)
@@ -793,17 +795,94 @@ def price_view(build, res, example=False):
     return s.messages(kids)
 
 
-def part_options(build, cat):
+# ---------- 부품을 바꾸면 달라지는 것 ----------
+_LEVELS = (("gpu", "그래픽 성능"), ("vram", "그래픽 메모리"), ("cpu", "CPU 성능"), ("ram", "메모리"))
+_STATUS_ORDER = {"low": 0, "min": 1, "rec": 2}
+
+
+def price_delta(before, after, profile):
+    """바꾸면 총액이 얼마가 되고 얼마나 달라지는지, 예산 대비 남거나 넘는 금액 -> (tone, 문구)"""
+    new, delta = total(after), total(after) - total(before)
+    text = f"총액 {new:,}원 ({delta:+,}원)" if delta else f"총액 {new:,}원 (변동 없음)"
+    budget = (profile.get("budget_man") or 0) * 10000
+    if not budget:
+        return "ok", text
+    left = budget - new
+    return ("ok", f"{text} · 예산 {left:,}원 남음") if left >= 0 else ("warn", f"{text} · 예산 {-left:,}원 초과")
+
+
+def performance_delta(before, after, profile):
+    """부품을 바꿨을 때의 성능 변화(추정 단계와 고른 게임·AI의 실행 정도) -> [(tone, 문구)]"""
+    old, new = pcfit.player(before), pcfit.player(after)
+    out = []
+    for key, label in _LEVELS:
+        a, b = old[key], new[key]
+        if a == b:
+            continue
+        if key in ("ram", "vram"):
+            text = f"{label} {a}GB → {b}GB"
+        else:
+            text = f"{label} 단계 {a} → {b} (추정, 최고 5)"
+        out.append(("ok" if b > a else "warn", ("▲ " if b > a else "▼ ") + text))
+    if not out:
+        swapped = [c for c in ("cpu", "gpu", "ram") if before.get(c) != after.get(c)]
+        out.append(("ok", "성능 단계는 같아요(추정)" if swapped else "게임·AI 실행 판정에는 영향이 없는 부품이에요"))
+    titles = [t for t in (profile.get("titles") or []) if t in GAME_BY_ID]
+    if titles:
+        target = profile.get("target")
+        pairs = zip(pcfit.evaluate_all(before, titles, None, target), pcfit.evaluate_all(after, titles, None, target))
+        changed = [(a, b) for a, b in pairs if a["status"] != b["status"]]
+        for a, b in changed[:3]:
+            better = _STATUS_ORDER[b["status"]] > _STATUS_ORDER[a["status"]]
+            out.append(("ok" if better else "warn", f"{b['name']}: {a['label']} → {b['label']}"))
+        if len(changed) > 3:
+            out.append(("ok", f"그 밖에 {len(changed) - 3}개의 실행 정도도 달라져요"))
+        if not changed:
+            out.append(("ok", f"고른 게임·AI {len(titles)}개의 실행 정도는 같아요"))
+    return out
+
+
+def change_result(s, before, after, profile):
+    """방금 바꾼 부품의 전후 비교(견적 화면 맨 위)"""
+    old, new = parts_of(before), parts_of(after)
+    swapped = [c for c in CATS if before.get(c) != after.get(c)]
+    kids = [s.add("Heading", variant="section", text="바꾼 결과")]
+    for c in swapped:
+        kids.append(s.text(f"{CAT_LABEL[c]}: {old[c]['name'] if c in old else '없음'} → {new[c]['name'] if c in new else '없음'}"))
+    for tone, text in [price_delta(before, after, profile)] + performance_delta(before, after, profile):
+        kids.append(s.add("InfoAlert", message=text, tone="warning") if tone == "warn" else s.text(text, "caption"))
+    return kids
+
+
+def part_options(build, cat, profile=None):
     s = Surface()
+    profile = profile or {}
+    titles = [t for t in (profile.get("titles") or []) if t in GAME_BY_ID]
     kids = [s.add("Heading", text=f"{CAT_LABEL[cat]} 고르기",
-                  sub="지금 구성과 호환되는 순서로 보여드려요.")]
+                  sub="지금 구성과 비교한 가격 차이와 성능 변화를 함께 보여드려요."
+                      + ("" if titles else " 게임·AI를 고르면 실행 정도 변화도 보여요."))]
     cands = [p for p in PARTS if p["category"] == cat]
     order = {"ok": 0, "warn": 1, "error": 2}
     ranked = sorted(cands, key=lambda p: (order[part_status_in(build, cat, p["id"])], p["price_krw"]))
-    cards = [s.add("PartCard", category=CAT_LABEL[cat], name=p["name"], price=p["price_krw"], spec=p["spec"],
-                   status=part_status_in(build, cat, p["id"]), actionLabel="선택", **case_image(cat, p["id"]),
-                   action={"event": {"name": "pick_part", "context": {"category": cat, "id": p["id"]}}})
-             for p in ranked[:7]]
+    shown = ranked[:7]
+    current = next((p for p in cands if p["id"] == build.get(cat)), None)
+    if current and current not in shown:                # 비교 기준인 지금 부품은 항상 보여 준다
+        shown = shown[:6] + [current]
+    cards = []
+    for p in shown:
+        status = part_status_in(build, cat, p["id"])
+        after = {**build, cat: p["id"]}
+        if p is current:
+            notes = [("ok", "지금 구성이에요 (비교 기준)")]
+        else:
+            notes = [price_delta(build, after, profile)] + performance_delta(build, after, profile)
+            problem = next((i["msg"] for i in check_build(after) if i["level"] == "error" and cat in i["cats"]), None)
+            if problem:                                 # 성능·가격은 보여 주되, 다른 부품도 바꿔야 쓸 수 있음을 알린다
+                notes.append(("error", problem))
+        cards.append(s.add("PartCard", category=CAT_LABEL[cat], name=p["name"], price=p["price_krw"], spec=p["spec"],
+                           status=status, actionLabel="선택", notes=[{"tone": t, "text": x} for t, x in notes],
+                           **case_image(cat, p["id"]),
+                           action={"event": {"name": "pick_part", "context": {"category": cat, "id": p["id"]}}}))
     kids.append(s.list(cards))
     kids.append(s.button("취소", "show_build"))
     return s.messages(kids)
