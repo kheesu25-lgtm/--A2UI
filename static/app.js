@@ -546,8 +546,11 @@ function dispatchAction(sid, comp, label) {
 const quoteSubmitActions = new Set(['use_submit', 'set_build_conditions']);
 let quoteStartedAt = null;
 
+// GTM은 앞 이벤트의 값을 기억하므로, 매번 모든 매개변수를 비우고 이번 값만 넣는다
+const ANALYTICS_PARAMS = ['use', 'format', 'detail', 'elapsed_ms', 'entry_point'];
 function trackAnalytics(event, params = {}) {
-  (window.dataLayer ||= []).push({ event, ...params });
+  const empty = Object.fromEntries(ANALYTICS_PARAMS.map(key => [key, undefined]));
+  (window.dataLayer ||= []).push({ event, ...empty, ...params });
 }
 
 function startQuote() {
@@ -695,6 +698,7 @@ document.addEventListener('keydown', event => {
 
 async function render(d, payload, userLabel) {
   state = d.state;
+  (d.track || []).forEach(({ event, ...params }) => trackAnalytics(event, params));
   const summary = d.build_summary || summaryFromBuildState(d.state, await buildPartCatalog);
   const previous = currentBuildSummary;
   updateBuildSummary(summary);
@@ -769,18 +773,18 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec =
 if (!SR) { mic.disabled = true; hint.textContent = '이 브라우저는 음성 인식을 지원하지 않아요. Chrome/Edge에서 열면 말로 할 수 있어요. 글로 입력해도 돼요.'; }
 else {
   rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = true;
-  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; txt.value = t; if (e.results[e.results.length - 1].isFinal) { hint.textContent = ''; sendText(t); } };
+  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; txt.value = t; if (e.results[e.results.length - 1].isFinal) { hint.textContent = ''; trackAnalytics('voice_result'); sendText(t); } };
   rec.onend = () => mic.classList.remove('rec');
-  rec.onerror = e => { mic.classList.remove('rec'); hint.textContent = e.error === 'not-allowed' ? '마이크 권한이 필요해요. 주소창의 마이크 허용을 눌러 주세요. (https 또는 localhost에서만 동작)' : '음성 인식에 실패했어요(' + e.error + '). 글로 입력해 주세요.'; };
+  rec.onerror = e => { mic.classList.remove('rec'); if (e.error !== 'aborted') trackAnalytics('voice_error', { detail: e.error }); hint.textContent = e.error === 'not-allowed' ? '마이크 권한이 필요해요. 주소창의 마이크 허용을 눌러 주세요. (https 또는 localhost에서만 동작)' : '음성 인식에 실패했어요(' + e.error + '). 글로 입력해 주세요.'; };
 }
 mic.onclick = () => {
   speechSynthesis.cancel(); if (mic.classList.contains('rec')) { rec.stop(); return; }
-  txt.value = ''; mic.classList.add('rec'); hint.textContent = ''; try { rec.start(); } catch (e) { mic.classList.remove('rec'); }
+  txt.value = ''; mic.classList.add('rec'); hint.textContent = ''; trackAnalytics('voice_start'); try { rec.start(); } catch (e) { mic.classList.remove('rec'); }
 };
 let ttsOn = true;
 try { ttsOn = localStorage.getItem('tts.v1') !== 'off'; } catch (e) { /* 저장 못 해도 기본값(켜짐) */ }
 function paintTts() { const b = $('ttsBtn'); b.setAttribute('aria-pressed', String(ttsOn)); b.textContent = ttsOn ? '음성 답변 켜짐' : '음성 답변 꺼짐'; }
-$('ttsBtn').onclick = () => { ttsOn = !ttsOn; if (!ttsOn) speechSynthesis.cancel(); try { localStorage.setItem('tts.v1', ttsOn ? 'on' : 'off'); } catch (e) { /* 무시 */ } paintTts(); };
+$('ttsBtn').onclick = () => { ttsOn = !ttsOn; trackAnalytics('voice_reply_toggle', { detail: ttsOn ? 'on' : 'off' }); if (!ttsOn) speechSynthesis.cancel(); try { localStorage.setItem('tts.v1', ttsOn ? 'on' : 'off'); } catch (e) { /* 무시 */ } paintTts(); };
 paintTts();
 function speak(t) { if (!t || !ttsOn || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; speechSynthesis.speak(u); }
 
@@ -810,7 +814,7 @@ function newChat() {
   quoteStartedAt = null;
   start().then(() => log.scrollTo({ top: 0 })); txt.focus();
 }
-$('newChat').onclick = newChat;
+$('newChat').onclick = () => { trackAnalytics('new_chat'); newChat(); };
 
 /* ---- 하단 탭바 ---- */
 const TABS = {

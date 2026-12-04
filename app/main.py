@@ -108,6 +108,29 @@ def pack(speech, messages, state):
     return {"speech": speech, "messages": messages, "state": state, "build_summary": summary}
 
 
+def track(state, event, **params):
+    """사용 기록(GTM) 신호를 응답에 싣는다. 입력한 글·사양은 넣지 않고 종류만 담는다."""
+    state.setdefault("_track", []).append({"event": event, **params})
+
+
+def guide_reply(speech, g, state):
+    track(state, "part_guide_view", detail=g["id"])
+    return pack(speech or g["one_line"], S.guide_topic(g), state)
+
+
+def track_use_detail(state, uses, ctx):
+    """작업별 세부 설정을 실제로 채웠는지: 용도 id와 방식(직접 입력/선택)만 기록"""
+    filled, typed = [], False
+    for uid in uses:
+        pre = f"{uid}_" if any(k.startswith(f"{uid}_") for k in ctx) else ""
+        keys = [(f"{pre}q{i}", f"{pre}x{i}") for i in range(len(USE_BY_ID[uid]["questions"]))]
+        if any(ctx.get(q) or ctx.get(x) for q, x in keys):
+            filled.append(uid)
+            typed = typed or any(ctx.get(x) for _, x in keys)
+    if filled:
+        track(state, "use_detail", use="+".join(filled), detail="typed" if typed else "chip")
+
+
 def parse_json(t):
     t = re.sub(r"^```(?:json)?|```$", "", t.strip(), flags=re.M).strip()
     return json.loads(t)
@@ -287,7 +310,7 @@ def fallback_reply(message, state, query, budget):
     tid = guess_topic(message)
     if tid:
         g = GUIDE_BY_ID[tid]
-        return pack(g["one_line"], S.guide_topic(g), state)
+        return guide_reply("", g, state)
     if p["mode"] == "build" and S.build_enabled():
         return build_flow(state)
     if p["mode"] is None and not (p["usage"] and p["budget_man"]):
@@ -306,6 +329,7 @@ def fallback_reply(message, state, query, budget):
             why = (" · ".join(x.replace(" 충분", "") for x in f["strengths"]) + "이(가) 내 용도에 충분해요") if f["strengths"] \
                 else "예산 안에서 균형이 좋은 편이에요"
             picks.append((l, why, score_of.get(l["id"], 0.0)))
+        track(state, "laptop_recommend", detail="basic")
         return pack("AI 사용 한도가 소진돼서 간단 모드로 골랐어요. 적합도 점수 순으로 보여드릴게요.", S.recommend(picks, p), state)
     return pack("지금은 AI 답변을 쓸 수 없어요. 용도와 예산을 고르면 바로 추천해 드릴게요.",
                 S.ask_conditions(p, "AI 사용 한도가 소진돼 간단 모드예요. 조건을 고르면 추천해 드려요."), state)
@@ -322,6 +346,7 @@ def compare_pcs(state):
                     S.text_only("비교할 맞춘 PC가 아직 없어요. ‘내 용도에 맞는 PC’로 먼저 견적을 만들어 주세요."), state)
     if not p.get("my_pc") or p["my_pc"].get("kind") == "manual-empty":
         return pack("비교하려면 내 PC 사양이 필요해요.", S.my_pc_empty(), state)
+    track(state, "my_pc_compare", detail="build_vs_mine")
     return pack("내 PC와 맞춘 PC를 비교해 봤어요.", S.compare_view(state["build"], p), state)
 
 
@@ -358,12 +383,14 @@ def handle_llm(message, req, state):
         return compare_pcs(state)
     hits = specs.find_by_model(message) if specs.is_ask(message) else []
     if hits:                                       # 모델명을 말하며 물으면 사양 자료에서 바로 찾아 보여 준다
+        track(state, "part_spec_view", detail=str(hits[0].get("category") or "unknown"))
         return pack("사양을 찾았어요. 아래 카드를 확인해 보세요.", S.spec_cards(hits), state)
     if client is None:
         return pack("API 키가 설정되지 않았어요.", S.error_view(".env 파일에 GEMINI_API_KEY를 설정하고 서버를 다시 시작해 주세요."), state)
     p = state["profile"]
     apply_quick(state, message)
     if p.get("use") in USE_BY_ID and p.get("mode") == "build" and S.build_enabled():
+        track(state, "use_detail", use=p["use"], detail="chat")
         return use_answer(state, message)
     q = " ".join([message, " ".join(p["usage"]), p["prefs"] or "", p["mode"] or ""])
     budget = (p["budget_man"] or 0) * 10000
@@ -410,7 +437,7 @@ def handle_llm(message, req, state):
         if g is None:
             hit = guide_rag.search(message, k=1)
             g = hit[0][0] if hit else GUIDE_BY_ID["overview"]
-        return pack(speech or g["one_line"], S.guide_topic(g), state)
+        return guide_reply(speech, g, state)
     # 서버 보정: 필요한 정보가 비었으면 추천 대신 되묻는다
     if act in ("recommend", "build_suggest"):
         act = ("ask_mode" if not p["mode"] else "ask_usage" if not p["usage"]
@@ -428,6 +455,7 @@ def handle_llm(message, req, state):
         if not picks:
             return pack("조건에 맞는 노트북을 찾지 못했어요. 예산이나 용도를 바꿔볼까요?",
                         S.no_result(p, "이 예산과 조건에서 추천할 수 있는 모델이 데이터에 없어요."), state)
+        track(state, "laptop_recommend", detail="ai")
         return pack(speech, S.recommend(picks, p), state)
     return pack(speech or "네, 말씀해 주세요.", S.text_only(speech or "네, 말씀해 주세요."), state)
 
@@ -544,6 +572,7 @@ def apply_use_answers(uses, ctx, state):
     if p.get("use") not in uses:                      # 용도가 바뀌면 이전 목표는 초기화
         p["target"] = None
     p["use"], p["uses"] = uses[0], uses
+    track_use_detail(state, uses, ctx)
     merged = merge_targets(targets)
     if merged:
         p["target"] = merged
@@ -578,8 +607,11 @@ def collect_pc_inputs(ctx, state):
     if cpu or gpu:                                   # 내 컴퓨터 입력: 규칙 -> AI -> 가정 순으로 읽는다
         ram = ctx.get("ram")
         ram = ram[0] if isinstance(ram, list) and ram else ram
+        prev = p.get("my_pc") or {}
         p["my_pc"] = mypc.parse_my_pc(cpu, gpu, ram, gen if client else None)
         ctx["_saved"] = True
+        # 저장해 둔 사양이 입력칸에 채워진 채 그대로 온 경우는 새 등록으로 세지 않는다
+        state["_same_pc"] = all(str(prev.get(k)) == str(p["my_pc"][k]) for k in ("cpu_text", "gpu_text", "ram"))
         notes += p["my_pc"]["notes"]
     save = ctx.get("save")
     ids_real = [i for i in ids if not GAME_BY_ID[i].get("generic")]
@@ -626,6 +658,7 @@ def handle_action(req, state):
             return pack("지금은 노트북 추천만 지원해요.", S.welcome(), state), None
         p["mode"] = "build"
         ids, notes = collect_pc_inputs(ctx, state)
+        track(state, "wizard_start")
         p["titles"] = ids
         state["build"], state["wizard"] = {}, {"step": 0}
         if not ids:
@@ -676,6 +709,7 @@ def handle_action(req, state):
             return pack("먼저 어떤 작업을 할 PC인지 골라 주세요.", S.ask_build_conditions(p, "먼저 ‘어떤 작업을 할 PC인가요?’에서 하나를 골라 주세요."), state), None
         p["mode"], p["use"] = "build", uid
         ids, names, target = read_answers(uid, ctx)
+        track_use_detail(state, [uid], ctx)
         notes = []
         ids = [i for i in ids if i in GAME_BY_ID]
         if names:
@@ -719,6 +753,7 @@ def handle_action(req, state):
         if name == "check_my_pc":
             if not p.get("my_pc"):
                 return pack("내 컴퓨터 사양이 필요해요.", S.ask_build_conditions(p, " ".join(["‘3. 내 컴퓨터’에 CPU·그래픽카드를 입력해 주세요."] + notes)), state) | res_extra, None
+            track(state, "my_pc_compare", detail="run_check")
             return pack("내 PC로 돌아가는지 확인해 봤어요.", S.my_pc_view(p, ids, " ".join(notes) or None), state) | res_extra, None
         out = build_flow(state, "", notes)
         out["open_build_summary"] = bool((out.get("build_summary") or {}).get("parts"))
@@ -727,10 +762,12 @@ def handle_action(req, state):
         if not state.get("build"):
             return pack("비교할 PC 구성이 아직 없어요.", S.text_only("비교할 PC 구성이 아직 없어요. 먼저 PC를 맞춰 주세요."), state), None
         if name == "price_example":
+            track(state, "price_compare", detail="example")
             return pack("예시 가격으로 비교 화면을 보여드릴게요.", S.price_example_view(state["build"]), state), None
         if not prices.has_key():
             return pack("실제 가격 비교에는 쇼핑 API 키가 필요해요.", S.price_setup_view(), state), None
         res = prices.compare_build(state["build"])
+        track(state, "price_compare", detail="live" if res["found"] else "not_found")
         n = f"{res['found']}/{res['count']}개 부품의 최저가를 찾았어요." if res["found"] else "최저가를 찾지 못했어요."
         return pack(n + (" 합계는 화면에서 확인하세요." if res["found"] else ""), S.price_view(state["build"], res), state), None
     if name == "show_settings":
@@ -743,6 +780,7 @@ def handle_action(req, state):
     if name == "save_settings":
         st, notes = collect_settings(ctx, state)
         p["settings"] = st
+        track(state, "settings_save")
         out = pack("내 설정을 저장했어요. 다음부터 조건 입력에 자동으로 채워 드려요.",
                    S.settings_details_view(p, S._saved_uses(st), " ".join(["내 설정을 저장했어요. 이 브라우저에만 저장돼요."] + notes)), state)
         out["save_settings"] = st
@@ -799,6 +837,7 @@ def handle_action(req, state):
     if name == "pick_laptop" and ctx.get("id") in LAPTOP_BY_ID:
         state["cart"] = [ctx["id"]]
         state["last_quote"] = "laptop"
+        track(state, "quote_confirm", detail="laptop")
         return pack("선택하신 노트북으로 견적서를 만들었어요.", laptop_quote(state), state), None
     if name == "show_build":
         return pack("현재 구성이에요.", S.build_view(state["build"], p), state), None
@@ -808,6 +847,7 @@ def handle_action(req, state):
     if name == "pick_part" and ctx.get("category") in CATS and ctx.get("id") in PART_BY_ID \
             and PART_BY_ID[ctx["id"]]["category"] == ctx["category"]:
         state["build"][ctx["category"]] = ctx["id"]
+        track(state, "part_change", detail=ctx["category"])
         return pack("부품을 바꿨어요.", S.build_view(state["build"], p), state), None
     if name == "remove_part" and ctx.get("category") == "gpu":
         state["build"].pop("gpu", None)
@@ -817,12 +857,12 @@ def handle_action(req, state):
             return pack("호환 문제나 빠진 부품이 있어서 확정할 수 없어요.", S.build_view(state["build"], p), state), None
         items = [{"label": f"{k} · {v['name']}", "amount": v["price_krw"]} for k, v in parts_of(state["build"]).items()]
         state["last_quote"] = "build"
+        track(state, "quote_confirm", detail="build")
         return pack("견적서를 만들었어요.", S.quote(items, total(state["build"]), "build", p), state), None
     if name == "guide_menu":
         return pack("궁금한 부품을 골라 보세요.", S.guide_menu(), state), None
     if name == "show_guide" and ctx.get("topic") in GUIDE_BY_ID:
-        g = GUIDE_BY_ID[ctx["topic"]]
-        return pack(g["one_line"], S.guide_topic(g), state), None
+        return guide_reply("", GUIDE_BY_ID[ctx["topic"]], state), None
     if name == "answer" and a.get("userMessage"):
         return None, str(a["userMessage"])[:300]
     return pack("그 동작은 지원하지 않아요.", S.error_view("지원하지 않는 동작이에요."), state), None
@@ -842,6 +882,7 @@ def chat(req: ChatReq):
     state.setdefault("cart", [])
     message = (req.message or "").strip()[:500]
     state.pop("_save_settings", None)
+    state.pop("_track", None)                            # 브라우저가 보낸 값은 쓰지 않는다
     out = None
     if req.action:
         out, message = handle_action(req, state)
@@ -855,6 +896,13 @@ def chat(req: ChatReq):
     saved = state.pop("_save_settings", None)           # 조건 카드의 '내 설정으로 저장' -> 브라우저가 저장하도록 신호
     if saved is not None and "save_settings" not in out:
         out["save_settings"] = saved
+    same_pc = state.pop("_same_pc", False)
+    if out.get("save_my_pc") and not same_pc:            # 내 컴퓨터가 새로 저장되거나 바뀐 경우(등록·입력·구매)
+        name = (req.action or {}).get("name")
+        track(state, "my_pc_register", detail="purchase" if name == "mark_purchased" else "form" if name else "chat")
+    events = state.pop("_track", None)
+    if events:
+        out["track"] = events
     return out
 
 
