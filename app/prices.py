@@ -170,8 +170,23 @@ def best_offers(part_id, get=None, now=time.time):
     if part_id in SKIP or part_id not in MATCH:
         return {"status": "skipped", "offers": [], "n": 0}
     query, must, mustnot = MATCH[part_id]
-    ms = [o for o in search(query, must, mustnot, get, now)
-          if not o["title"] or _matches(o["title"], must, mustnot)]
+    return _rank_offers(search(query, must, mustnot, get, now), must, mustnot)
+
+
+def cached_seller(part_id, now=time.time):
+    """최근 가격 비교에서 확인한 판매처를 추가 API 호출 없이 가져온다."""
+    if part_id in SKIP or part_id not in MATCH:
+        return {}
+    query, must, mustnot = MATCH[part_id]
+    hit = _cache.get(query)
+    if not hit or hit[0] <= now():
+        return {}
+    offers = _rank_offers(hit[1], must, mustnot)["offers"]
+    return {"seller": offers[0]["mall"], "sellerUrl": offers[0]["link"]} if offers else {}
+
+
+def _rank_offers(offers, must, mustnot):
+    ms = [o for o in offers if not o["title"] or _matches(o["title"], must, mustnot)]
     if not ms:
         return {"status": "nomatch", "offers": [], "n": 0}
     seen, picked = set(), []

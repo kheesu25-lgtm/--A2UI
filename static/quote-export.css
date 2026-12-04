@@ -1,0 +1,155 @@
+.quote-export {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.quote-export > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 11px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.quote-export-status {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.quote-export-status:empty { display: none; }
+.quote-export-label { flex-basis: 100%; font-size: 13px; font-weight: 700; }
+.quote-export-status input { display: block; width: 100%; box-sizing: border-box; }
+.quote-seller-link {
+  display: inline-block;
+  color: var(--quote-accent, inherit);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sum .row.quote-item-with-seller {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px minmax(76px, max-content);
+  align-items: center;
+  column-gap: 6px;
+}
+.quote-item-with-seller > :first-child { overflow-wrap: anywhere; }
+.quote-item-with-seller .quote-seller-link { justify-self: center; white-space: nowrap; }
+.quote-item-with-seller > :last-child { text-align: right; white-space: nowrap; }
+.shared-quote-page {
+  color-scheme: dark;
+  --quote-ink: #edf6ee;
+  --quote-muted: #b0c5b6;
+  --quote-accent: #aaf576;
+  --quote-line: #314b3b;
+  --quote-total-bg: #23382a;
+  margin: 0;
+  background: #0b110e;
+  color: var(--quote-ink);
+  font: 16px/1.5 system-ui, "Malgun Gothic", sans-serif;
+}
+#shared-quote {
+  box-sizing: border-box;
+  max-width: 760px;
+  width: calc(100% - 32px);
+  margin: clamp(16px, 6vh, 56px) auto;
+  padding: clamp(16px, 5vw, 40px);
+  border: 1px solid var(--quote-line);
+  border-radius: 16px;
+  background: #101a16;
+  box-shadow: 0 16px 36px #0005;
+}
+#shared-quote h1 { margin: 0; font-size: clamp(26px, 5vw, 38px); }
+.shared-quote-heading { margin-block-end: 24px; }
+.shared-quote-brand {
+  margin: 0 0 8px;
+  color: var(--quote-accent);
+  font: 700 13px/1.5 ui-monospace, Consolas, monospace;
+  letter-spacing: .16em;
+}
+.shared-quote-date, .shared-quote-note, #shared-quote .quote-export-status {
+  color: var(--quote-muted);
+  font-size: 13px;
+}
+.shared-quote-date { margin: 6px 0 0; }
+#shared-quote table { width: 100%; border-collapse: collapse; }
+#shared-quote :is(td, th) {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--quote-line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#shared-quote th { color: var(--quote-muted); font-size: 13px; }
+#shared-quote .quote-seller-column {
+  width: 26%;
+  padding-inline: 6px;
+  text-align: center;
+}
+#shared-quote :is(td, th):last-child {
+  padding-inline-start: 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.shared-quote-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-block-start: 8px;
+  padding: 16px 0;
+  border-block-end: 1px solid var(--quote-line);
+  font-family: ui-monospace, Consolas, "Malgun Gothic", monospace;
+  font-weight: 700;
+  break-inside: avoid;
+}
+.shared-quote-total span::before { content: "› "; color: var(--quote-accent); }
+.shared-quote-total strong {
+  color: var(--quote-accent);
+  font-size: clamp(22px, 5vw, 32px);
+  font-variant-numeric: tabular-nums;
+}
+#shared-quote .quote-export {
+  margin-block-start: 22px;
+  font-family: ui-monospace, Consolas, "Malgun Gothic", monospace;
+}
+#shared-quote .quote-export-label {
+  color: var(--quote-muted);
+  margin-block-end: 2px;
+}
+#shared-quote .quote-export-label::before { content: "$ "; color: var(--quote-accent); }
+#shared-quote .quote-export > :is(button, a) {
+  min-height: 40px;
+  box-sizing: border-box;
+  border-color: var(--quote-line);
+  border-radius: 3px;
+  color: var(--quote-accent);
+}
+#shared-quote .quote-export > :is(button, a)::before { content: ">"; margin-inline-end: 7px; }
+#shared-quote .quote-export > :is(button, a):hover {
+  background: var(--quote-total-bg);
+  border-color: var(--quote-accent);
+}
+#shared-quote :focus-visible { outline: 2px solid var(--quote-accent); outline-offset: 3px; }
+@media print {
+  .shared-quote-page {
+    color-scheme: light;
+    --quote-ink: #102318;
+    --quote-muted: #435a4b;
+    --quote-accent: #23552e;
+    --quote-line: #b2c5b6;
+    --quote-total-bg: #eef6ee;
+    background: white;
+  }
+  #shared-quote { width: auto; margin: 0; padding: 0; max-width: none; border: 0; background: white; box-shadow: none; }
+  #shared-quote .quote-export { display: none; }
+  #shared-quote tr { break-inside: avoid; }
+  #shared-quote thead { display: table-header-group; }
+}

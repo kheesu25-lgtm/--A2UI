@@ -441,8 +441,21 @@ const CATALOG = {
   },
   PriceSummary: c => {
     const d = el('div', 'a-card sum'); if (c.title) d.append(el('div', 'cat', c.title));
-    (c.items || []).forEach(i => { const r = el('div', 'row'); r.append(el('span', '', i.label), el('span', '', won(i.amount))); d.append(r); });
-    const t = el('div', 'tot'); t.append(el('span', '', '합계'), el('span', 'price', won(c.total))); d.append(t); return d;
+    const items = c.items || [];
+    const isBuildQuote = items.length > 1 || /^(cpu|mb|ram|ssd|psu|case|gpu)\s*·/i.test(items[0]?.label || '');
+    const exportTitle = c.exportTitle || (c.title === '항목'
+      ? (isBuildQuote ? '조립 PC 견적서' : '노트북 견적서') : null);
+    for (const item of items) {
+      const row = el('div', exportTitle ? 'row quote-item-with-seller' : 'row');
+      const product = el('span', '', item.label);
+      row.append(product);
+      if (exportTitle) row.append(QuoteExport.sellerLink(item, true));
+      row.append(el('span', '', won(item.amount)));
+      d.append(row);
+    }
+    const t = el('div', 'tot'); t.append(el('span', '', '합계'), el('span', 'price', won(c.total))); d.append(t);
+    if (exportTitle && items.length) d.append(QuoteExport.controls(exportTitle, items, c.total));
+    return d;
   },
   CompatBadge: c => withIcon('badge ' + (['ok', 'warn', 'error'].includes(c.status) ? c.status : 'warn'), { ok: 'check', warn: 'alert', error: 'x' }[c.status] || 'alert', c.text),
   EvidenceCard: c => {
@@ -658,7 +671,10 @@ function quoteOverview(data, use) {
       copyButton.disabled = false;
     }
   });
-  card.append(copyButton, copyStatus);
+  card.append(copyButton, copyStatus, QuoteExport.controls('조립 PC 견적서', data.parts.map(part => ({
+    label: part.category + ' · ' + part.name, amount: part.price,
+    seller: part.seller, sellerUrl: part.sellerUrl,
+  })), data.total));
   return card;
 }
 

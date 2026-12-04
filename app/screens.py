@@ -813,7 +813,8 @@ def part_options(build, cat):
 def quote(items, tot, kind, profile):
     s = Surface()
     kids = [s.add("Heading", text="견적서", sub="노트북 견적" if kind == "laptop" else "PC 조립 견적"),
-            s.add("PriceSummary", title="항목", currency="KRW", total=tot, items=items)]
+            s.add("PriceSummary", title="항목", currency="KRW", total=tot, items=items,
+                  exportTitle="노트북 견적서" if kind == "laptop" else "조립 PC 견적서")]
     budget = profile.get("budget_man")
     if budget:
         diff = budget * 10000 - tot

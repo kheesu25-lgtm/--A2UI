@@ -101,7 +101,8 @@ def pack(speech, messages, state):
     if state.get("wizard") is not None or (parts and (state.get("profile") or {}).get("mode") == "build"):
         summary = {
             "parts": [{"category": CAT_LABEL[c], "name": parts[c]["name"],
-                       "spec": parts[c]["spec"], "price": parts[c]["price_krw"]}
+                       "spec": parts[c]["spec"], "price": parts[c]["price_krw"],
+                       **prices.cached_seller(state["build"][c])}
                       for c in CATS if c in parts],
             "total": total(state.get("build") or {}),
         }
@@ -855,7 +856,9 @@ def handle_action(req, state):
     if name == "finalize":
         if missing(state["build"]) or any(i["level"] == "error" for i in check_build(state["build"])):
             return pack("호환 문제나 빠진 부품이 있어서 확정할 수 없어요.", S.build_view(state["build"], p), state), None
-        items = [{"label": f"{k} · {v['name']}", "amount": v["price_krw"]} for k, v in parts_of(state["build"]).items()]
+        items = [{"label": f"{k} · {v['name']}", "amount": v["price_krw"],
+                  **prices.cached_seller(state["build"][k])}
+                 for k, v in parts_of(state["build"]).items()]
         state["last_quote"] = "build"
         track(state, "quote_confirm", detail="build")
         return pack("견적서를 만들었어요.", S.quote(items, total(state["build"]), "build", p), state), None

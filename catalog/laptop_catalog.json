@@ -268,6 +268,9 @@
         "title": {
           "type": "string"
         },
+        "exportTitle": {
+          "type": "string"
+        },
         "items": {
           "type": "array",
           "items": {
@@ -278,6 +281,12 @@
               },
               "amount": {
                 "type": "number"
+              },
+              "seller": {
+                "type": "string"
+              },
+              "sellerUrl": {
+                "type": "string"
               }
             },
             "required": [
