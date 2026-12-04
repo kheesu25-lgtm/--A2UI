@@ -364,7 +364,7 @@
 |---|---|
 | 핵심 흐름 구현(노트북·PC·가이드·내 컴퓨터·설정) | 완료 (`tests/test_core.py` 50개 통과) |
 | 디자인(CRT 터미널)·피그마 반영 | 완료, 계속 다듬는 중 |
-| Render 배포 | 배포 완료(2026-12-04, `ca79c82`, 수동 배포). 배포본에서 PC 견적 → 확정 → 공유 견적 페이지 확인. F76은 로컬 확인만 했고 미배포. https://spec-terminal-m1jz.onrender.com/ |
+| Render 배포 | 배포 완료(2026-12-04, `72a8d1e`, 수동 배포). 배포본에서 그래픽카드 바꾸기의 가격·성능 변화와 '바꾼 결과'(F76) 확인, 이전 배포(`ca79c82`)에서 PC 견적 → 확정 → 공유 견적 페이지 확인. https://spec-terminal-m1jz.onrender.com/ |
 | 측정(GTM·GA4) | GTM 버전 3 게시(2026-12-04). 배포 주소에서 `voice_reply_toggle`(`detail`)·`new_chat` GA4 전송 확인. GA4 맞춤 정의 등록 완료: 측정기준 `use`·`format`·`detail`·`entry_point`, 측정항목 `elapsed_ms`(밀리초). 남음: `voice_start`·`voice_result` 실제 마이크 확인, 처리된 데이터가 보고서에 나오는지 확인 |
 | 실제 데이터 교체·검수, 가격 API 검증 | 남음 |
 | 발표 자료·영상 | 별도 작업 |
