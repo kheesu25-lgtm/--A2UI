@@ -6,3 +6,8 @@ data/emb_*.npy
 .claude/
 data/price_history.json
 data/games_cache.json
+node_modules/
+storybook-static/
+debug-storybook.log
+
+*storybook.log
