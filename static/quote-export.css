@@ -27,7 +27,11 @@
 .quote-export-label { flex-basis: 100%; font-size: 13px; font-weight: 700; }
 .quote-export-status input { display: block; width: 100%; box-sizing: border-box; }
 .quote-seller-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;   /* 폰에서 누르기 쉽게 터치 영역을 키운다 */
+  padding-inline: 2px;
   color: var(--quote-accent, inherit);
   font-size: 12px;
   text-decoration: underline;
