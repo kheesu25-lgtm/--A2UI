@@ -55,6 +55,35 @@ def test_part_swap_shows_price_and_performance_change():
     assert "바꾼 결과" not in json.dumps(S.build_view(build, profile, before=build), ensure_ascii=False)
 
 
+def test_gpu_can_be_skipped_only_with_igpu_cpu():
+    from app.compat import PART_BY_ID, check_build
+    def cpu(igpu):
+        return next(p["id"] for p in main.S.PARTS if p["category"] == "cpu" and p["igpu"] is igpu)
+    dumps = lambda m: json.dumps(m, ensure_ascii=False)
+    gpu = next(p["id"] for p in main.S.PARTS if p["category"] == "gpu")
+    for igpu in (True, False):
+        build = {**ok_build, "cpu": cpu(igpu), "gpu": gpu}
+        listed = S.part_options(build, "gpu", {"budget_man": 100})
+        valid_stream(listed)
+        assert ("그래픽카드 없이" in dumps(listed)) is igpu
+        view = dumps(S.build_view(build, {}))
+        assert "remove_part" not in view and "그래픽카드 빼기" not in view
+    os.environ["ENABLE_BUILD"] = "1"
+    c = TestClient(main.app)
+    st = c.get("/api/welcome").json()["state"]
+    pick = {"name": "pick_part", "context": {"category": "gpu", "id": "none"}}
+    st["build"] = {**ok_build, "cpu": cpu(False), "gpu": gpu}
+    r = c.post("/api/chat", json={"action": pick, "state": st}).json()
+    assert r["state"]["build"]["gpu"] == gpu                    # 내장그래픽이 없으면 거부
+    st["build"] = {**ok_build, "cpu": cpu(True), "gpu": gpu}
+    r = c.post("/api/chat", json={"action": pick, "state": st}).json()
+    assert "gpu" not in r["state"]["build"] and r["track"] == [{"event": "part_change", "detail": "gpu_none"}]
+    after = dumps(r["messages"])
+    assert "바꾼 결과" in after and "그래픽카드 없이" in after and "change_part" in after    # 다시 넣을 수 있다
+    assert "현재 구성에 포함" in dumps(S.part_options(r["state"]["build"], "gpu", {}))
+    os.environ.pop("ENABLE_BUILD", None)
+
+
 def test_build_can_be_disabled():
     os.environ["ENABLE_BUILD"] = "0"
     c = TestClient(main.app)

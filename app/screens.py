@@ -674,6 +674,7 @@ def build_view(build, profile, note=None, before=None):
         if profile.get("my_pc"):
             kids.append(s.text("내 PC와 비교하려면 ‘내 PC랑 맞춘 PC 비교해줘’라고 말해 보세요.", "caption"))
     cards = []
+    no_gpu = "gpu" not in build and can_skip_gpu(build)    # 내장그래픽으로 쓰는 구성
     for c in CATS:
         p = P.get(c)
         if p:
@@ -682,11 +683,15 @@ def build_view(build, profile, note=None, before=None):
             cards.append(s.add("PartCard", category=CAT_LABEL[c], name=p["name"], price=p["price_krw"],
                                spec=p["spec"], status=cst, actionLabel="바꾸기", **case_image(c, p["id"]),
                                action={"event": {"name": "change_part", "context": {"category": c}}}))
-        elif c != "gpu" or (P.get("cpu") and not P["cpu"]["igpu"]):
+        elif c == "gpu" and no_gpu:                        # 다시 넣을 수 있게 그래픽카드 칸은 남겨 둔다
+            cards.append(s.add("PartCard", category=CAT_LABEL[c], name=NO_GPU_NAME, price=0, spec="CPU 내장그래픽 사용",
+                               status="ok", free=True, actionLabel="바꾸기",
+                               action={"event": {"name": "change_part", "context": {"category": c}}}))
+        else:
             cards.append(s.add("PartCard", category=CAT_LABEL[c], name="미선택", price=0, spec="",
                                status="warn", actionLabel="고르기",
                                action={"event": {"name": "change_part", "context": {"category": c}}}))
-    kids.append(s.add("Section", title=f"구성 부품 {len(cards)}개 보기 · 바꾸기", children=[s.list(cards)], collapsed=True))   # 길어지지 않게 접어 둔다
+    kids.append(s.add("Section", title=f"구성 부품 {len(cards) - no_gpu}개 보기 · 바꾸기", children=[s.list(cards)], collapsed=True))   # 길어지지 않게 접어 둔다
     kids.append(s.add("Heading", text="가격", variant="section"))
     kids.append(s.add("PriceSummary", title="부품 합계", currency="KRW", total=tot,
                       items=[{"label": f"{CAT_LABEL[c]} · {p['name']}", "amount": p["price_krw"]}
@@ -694,10 +699,6 @@ def build_view(build, profile, note=None, before=None):
     acts = []
     if st != "error" and not miss:
         acts.append(s.button("견적 확정", "finalize", variant="primary"))
-    if "gpu" not in build and P.get("cpu") and P["cpu"]["igpu"]:
-        acts.append(s.button("그래픽카드 추가", "change_part", {"category": "gpu"}))
-    if "gpu" in build:
-        acts.append(s.button("그래픽카드 빼기", "remove_part", {"category": "gpu"}))
     acts.append(s.button("부품별로 다시 고르기", "start_wizard", {"reuse": True, "budget": profile.get("budget_man") or 150}))
     acts.append(s.button("최저가 비교", "price_compare"))
     acts.append(s.button("처음으로", "restart"))
@@ -854,6 +855,14 @@ def change_result(s, before, after, profile):
     return kids
 
 
+NO_GPU_NAME = "그래픽카드 없이 (내장그래픽)"
+
+
+def can_skip_gpu(build):
+    cpu = parts_of(build).get("cpu")
+    return bool(cpu and cpu["igpu"])
+
+
 def part_options(build, cat, profile=None):
     s = Surface()
     profile = profile or {}
@@ -869,6 +878,14 @@ def part_options(build, cat, profile=None):
     if current and current not in shown:                # 비교 기준인 지금 부품은 항상 보여 준다
         shown = shown[:6] + [current]
     cards = []
+    if cat == "gpu" and can_skip_gpu(build):               # 내장그래픽이 있는 CPU만 그래픽카드 없이 갈 수 있다
+        using = "gpu" not in build
+        after = {k: v for k, v in build.items() if k != "gpu"}
+        notes = [("ok", "지금 구성이에요 (비교 기준)")] if using else [price_delta(build, after, profile)] + performance_delta(build, after, profile)
+        cards.append(s.add("PartCard", category=CAT_LABEL[cat], name=NO_GPU_NAME, price=0, spec="CPU 내장그래픽 사용",
+                           status="ok", free=True, disabled=using, actionLabel="현재 구성에 포함" if using else "선택",
+                           notes=[{"tone": t, "text": x} for t, x in notes],
+                           action={"event": {"name": "pick_part", "context": {"category": cat, "id": wizard.GPU_NONE}}}))
     for p in shown:
         status = part_status_in(build, cat, p["id"])
         after = {**build, cat: p["id"]}
